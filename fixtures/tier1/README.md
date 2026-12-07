@@ -83,6 +83,26 @@ Files in `sources/` (all for `pki/rsa2048`):
 
 OpenSSL cannot set OCSP or timestamp times, so tests read `producedAt`/`genTime` from the files instead of assuming a date. Not yet produced (needed by later tickets): timestamp responses with a nonce, a TSA with the wrong key usage, AIA/CRL distribution point extensions.
 
+## OCSP validation (M2, ticket 08)
+
+Made by `tool/fixtures/generate_ocsp.sh` (also run at the end of `generate.sh`; standalone it adds only these files). New certificate `pki/rsa2048/ocsp-responder-checked` (serial 1024): a delegated responder like `ocsp-responder` but WITHOUT `id-pkix-ocsp-nocheck`. Issued by hand with the commands of `issue` in `generate.sh` (a full run churns existing goldens).
+
+All OCSP files below have producedAt/thisUpdate = generation time (2026-12-07 between 17:00 and 17:10 UTC for the committed ones, so after the timestamp of `rsa2048-bt.tsr`, genTime 16:42:58Z). `rsa2048-ocsp-good.der` and `-stale.der` (ticket 06, 16:31:51Z) are before it. Regenerating them moves these times: the DSS goldens `*.dss-ocsp-*.json` with `max-freshness-1d` use validation times on 2026-12-07 and 2026-12-09, so regenerate them (and review the tests) if you regenerate after that.
+
+| File (`sources/rsa2048-ocsp-...`) | Scenario |
+|---|---|
+| `good-late` | `leaf-qsign` good, delegated `ocsp-responder`, issued after the B-T timestamp |
+| `revoked-later` | `leaf-qsign` revoked on 2027-01-01 (after the B-T timestamp), keyCompromise |
+| `ca-signed` | `leaf-qsign` good, signed by the intermediate CA itself |
+| `unknown` | the responder has no entry for `leaf-qsign` (certStatus unknown) |
+| `intermediate-good` | the intermediate CA good, signed by the root itself (needed with the default policy) |
+| `tsa-good-late` | the TSA certificate good, issued after the B-T timestamp |
+| `checked-responder` | `leaf-qsign` good, signed by `ocsp-responder-checked` |
+| `checked-responder-good` | `ocsp-responder-checked` good, signed by the intermediate CA |
+| `checked-responder-revoked` / `-revoked-later` | `ocsp-responder-checked` revoked 2024-06-01 (before it signed) / 2027-01-01 (after) |
+
+A forged response is not a fixture: the tests change a byte of `good-late`.
+
 ## DSS oracle goldens
 
 Signed by our code (ticket 08/10) with tier-1 keys: `signatures/ours/` (`tool`: `dart run packages/ades_soft/tool/generate_signed_fixtures.dart`). DSS goldens: `*.dss.json`, `*.dss-norev.json` next to each fixture (including `signatures/ber/`); manifest `oracle-cases.json`; `known-divergences.json`. See `tool/dss_oracle/README.md`.

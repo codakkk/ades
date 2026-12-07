@@ -137,6 +137,16 @@ authorityKeyIdentifier = keyid
 1.3.6.1.5.5.7.48.1.5 = ASN1:NULL
 EOF
   ;;
+  # Delegated OCSP responder WITHOUT id-pkix-ocsp-nocheck (ticket 08): its own revocation
+  # status must be proven.
+  ocsp-checked) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = OCSPSigning
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
   # Negative: certificate that must not sign (encipherment only).
   noku) cat <<EOF
 basicConstraints = critical,CA:FALSE
@@ -204,11 +214,12 @@ issue "$R" leaf-under-sub-ca "$(person "(path length violation)")" 1014 $NB $NA 
 # Source scenarios (ticket 06, see generate_sources.sh).
 #  leaf-revoked: qsign profile, revoked in the CRLs and OCSP responses.
 #  tsa, ocsp-responder: delegated by the intermediate.
-for n in leaf-revoked tsa tsa-noeku ocsp-responder; do mkkey rsa "$R/$n.key"; done
+for n in leaf-revoked tsa tsa-noeku ocsp-responder ocsp-responder-checked; do mkkey rsa "$R/$n.key"; done
 issue "$R" leaf-revoked "$(person "(revoked)")" 1020 $NB $NA qsign intermediate
 issue "$R" tsa "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048" 1021 $NB $NA tsa intermediate
 issue "$R" tsa-noeku "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048 (no timeStamping EKU)" 1023 $NB $NA tsa-noeku intermediate
 issue "$R" ocsp-responder "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048" 1022 $NB $NA ocsp intermediate
+issue "$R" ocsp-responder-checked "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048 (no nocheck)" 1024 $NB $NA ocsp-checked intermediate
 
 # --- content --------------------------------------------------------------------------
 mkdir -p "$F/content" "$F/signatures/positive" "$F/signatures/negative"
@@ -253,5 +264,6 @@ cms_sign "$N/rsa2048-path-length-exceeded.p7m" enveloping "$R" leaf-under-sub-ca
 
 FIXTURES_DIR="$F" "$here/generate_ber.sh"
 FIXTURES_DIR="$F" "$here/generate_sources.sh"
+FIXTURES_DIR="$F" "$here/generate_ocsp.sh"
 
 echo "fixtures written to $F"
