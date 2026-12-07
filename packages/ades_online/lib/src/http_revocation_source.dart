@@ -137,7 +137,7 @@ final class HttpRevocationSource implements RevocationSource {
       await fetchLimited(c, r, timeout: timeout, maxBytes: maxOcspBytes),
       url,
     );
-    if (nonce != null && !_contains(der, nonce)) {
+    if (nonce != null && !_equal(ocspResponseNonce(der), nonce)) {
       throw HttpSourceException('$url did not echo the nonce');
     }
     return der;
@@ -145,17 +145,14 @@ final class HttpRevocationSource implements RevocationSource {
 
   Map<String, String> _headers(String accept) => {'accept': accept, ...headers};
 
-  // shortcut: a byte search, not a parse of responseExtensions; fine since the
-  // nonce is random, upgrade if the OCSP codec ever exposes extensions.
-  static bool _contains(Uint8List haystack, Uint8List needle) {
-    for (var i = 0; i + needle.length <= haystack.length; i++) {
-      var j = 0;
-      while (j < needle.length && haystack[i + j] == needle[j]) {
-        j++;
-      }
-      if (j == needle.length) return true;
+  // The nonce must be in the signed responseExtensions: bytes elsewhere (the
+  // unsigned certs, say) are what a replayed response with a forged echo has.
+  static bool _equal(Uint8List? a, Uint8List b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
     }
-    return false;
+    return true;
   }
 
   static Uint8List _nonce() {

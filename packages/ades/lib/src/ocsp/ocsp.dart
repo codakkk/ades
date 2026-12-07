@@ -11,6 +11,9 @@ abstract final class OcspOids {
   /// id-pkix-ocsp-basic: the only response type in use.
   static const basic = '1.3.6.1.5.5.7.48.1.1';
 
+  /// id-pkix-ocsp-nonce (RFC 6960 4.4.1).
+  static const nonce = '1.3.6.1.5.5.7.48.1.2';
+
   /// id-pkix-ocsp-nocheck (RFC 6960 4.2.2.2.1): a delegated responder
   /// certificate with this extension needs no revocation check of its own.
   static const noCheck = '1.3.6.1.5.5.7.48.1.5';
@@ -53,6 +56,16 @@ Uint8List unwrapBasicOcspResponse(Uint8List ocspResponse) {
     throw FormatException('malformed OCSPResponse: ${e.message}');
   } on Asn1Exception catch (e) {
     throw FormatException('malformed OCSPResponse: $e');
+  }
+}
+
+/// The nonce a DER `OCSPResponse` carries in its signed response extensions
+/// (see [BasicOcspResponse.nonce]); null when it has none or is unreadable.
+Uint8List? ocspResponseNonce(Uint8List der) {
+  try {
+    return OcspResponse.parse(der).basic?.nonce;
+  } on FormatException {
+    return null;
   }
 }
 
@@ -119,6 +132,7 @@ final class BasicOcspResponse {
     required this.signatureAlgorithmOid,
     required this.signature,
     required this.certificates,
+    this.nonce,
   });
 
   /// The exact `tbsResponseData` bytes the responder signed.
@@ -131,6 +145,12 @@ final class BasicOcspResponse {
 
   /// The certificates the responder included (typically its own).
   final List<X509Certificate> certificates;
+
+  /// The nonce of the id-pkix-ocsp-nonce response extension, which is inside
+  /// the signed [tbsBytes] (unlike [certificates]); null when absent. Some
+  /// responders wrap the value in an extra OCTET STRING, some do not: this
+  /// is the unwrapped value if it is wrapped.
+  final Uint8List? nonce;
 }
 
 /// An `OCSPResponse` (RFC 6960 4.2.1).
@@ -216,6 +236,21 @@ BasicOcspResponse _parseBasic(Asn1Element e) {
   final responses = [
     for (final s in d[i++].sequenceOf('responses')) _parseSingle(s),
   ];
+  Uint8List? nonce;
+  if (i < d.length && d[i].isContext(1)) {
+    for (final ext in d[i].childrenOf('responseExtensions').single.sequenceOf(
+      'Extensions',
+    )) {
+      final x = ext.sequenceOf('Extension');
+      if (x.length < 2 || x[0].asOid != OcspOids.nonce) continue;
+      final value = x.last.asOctetString;
+      try {
+        nonce = decodeDer(value).asOctetString;
+      } on Object {
+        nonce = value;
+      }
+    }
+  }
   final certificates = <X509Certificate>[];
   if (f.length == 4) {
     if (!f[3].isContext(0)) {
@@ -239,6 +274,7 @@ BasicOcspResponse _parseBasic(Asn1Element e) {
     signatureAlgorithmOid: alg[0].asOid,
     signature: f[2].asBitString.bytes,
     certificates: List.unmodifiable(certificates),
+    nonce: nonce,
   );
 }
 

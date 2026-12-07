@@ -7,6 +7,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ades/ades.dart';
+// ignore: implementation_imports
+import 'package:ades/src/asn1/asn1.dart';
 import 'package:ades_online/ades_online.dart';
 import 'package:ades_soft/ades_soft.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +18,51 @@ const _tier1 = '../../fixtures/tier1';
 Uint8List _file(String p) => File('$_tier1/$p').readAsBytesSync();
 X509Certificate _cert(String n) =>
     X509Certificate.parse(_file('pki/rsa2048/$n.der'));
+
+/// [ocsp] (a DER OCSPResponse) with [nonce] as the id-pkix-ocsp-nonce
+/// extension: inside the signed ResponseData when [signed], else only in the
+/// unsigned certs. The signature is not valid afterwards; the source does not
+/// check it.
+Uint8List withNonce(Uint8List ocsp, List<int> nonce, {required bool signed}) {
+  final response = decodeDer(ocsp);
+  final wrapper = response.children![1].children!.single;
+  final basic = decodeDer(wrapper.children![1].asOctetString);
+  final parts = [...basic.children!];
+  final value = Asn1Element.octetString(
+    Asn1Element.octetString(Uint8List.fromList(nonce)).encode(),
+  );
+  const explicit = Asn1Class.contextSpecific;
+  if (signed) {
+    parts[0] = Asn1Element.sequence([
+      ...parts[0].children!,
+      Asn1Element.constructed(const Asn1Tag(explicit, true, 1), [
+        Asn1Element.sequence([
+          Asn1Element.sequence([
+            Asn1Element.oid('1.3.6.1.5.5.7.48.1.2'),
+            value,
+          ]),
+        ]),
+      ]),
+    ]);
+  } else {
+    parts
+      ..length = 3
+      ..add(
+        Asn1Element.constructed(const Asn1Tag(explicit, true, 0), [
+          Asn1Element.sequence([value]),
+        ]),
+      );
+  }
+  return Asn1Element.sequence([
+    response.children![0],
+    Asn1Element.constructed(const Asn1Tag(explicit, true, 0), [
+      Asn1Element.sequence([
+        wrapper.children![0],
+        Asn1Element.octetString(Asn1Element.sequence(parts).encode()),
+      ]),
+    ]),
+  ]).encode();
+}
 
 /// Sends every request to [target] (host and port), whatever its URL says,
 /// so the real URLs of a certificate can be served by a local responder.
@@ -126,20 +173,39 @@ void main() {
       );
     });
 
-    test('a nonce the response echoes is accepted', () async {
+    test('a nonce in the signed response extensions is accepted', () async {
       await serve((r, body) {
-        // The nonce is the last 16 bytes of the request. Echoed after the
-        // response: the source looks for the bytes, the validator judges the
-        // signature (not under test here).
-        r.response
-          ..add(ocspResponse)
-          ..add(body.sublist(body.length - 16));
+        r.response.add(
+          withNonce(ocspResponse, body.sublist(body.length - 16), signed: true),
+        );
       });
       final out = await HttpRevocationSource(
         client: client,
         useNonce: true,
       ).fetch(request());
       expect(out.single.kind, RevocationKind.ocsp);
+    });
+
+    test('a nonce only outside the signed data is refused', () async {
+      // An old response replayed with the nonce put in the unsigned certs
+      // (or after the response): a byte search would accept both.
+      for (final tamper in [
+        (Uint8List old, List<int> n) => withNonce(old, n, signed: false),
+        (Uint8List old, List<int> n) => Uint8List.fromList([...old, ...n]),
+      ]) {
+        await serve((r, body) {
+          r.response.add(tamper(ocspResponse, body.sublist(body.length - 16)));
+        });
+        await expectLater(
+          HttpRevocationSource(
+            client: client,
+            useNonce: true,
+            crl: false,
+          ).fetch(request()),
+          throwsA(isA<HttpSourceException>()),
+        );
+        await server.close(force: true);
+      }
     });
 
     test('a response that is not DER fails', () async {
