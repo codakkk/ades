@@ -119,6 +119,14 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid
 EOF
   ;;
+  # Negative (ticket 07): a TSA certificate without id-kp-timeStamping (no EKU at all).
+  tsa-noeku) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,nonRepudiation
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
   # Delegated OCSP responder (RFC 6960 4.2.2.2): id-kp-OCSPSigning plus id-pkix-ocsp-nocheck.
   ocsp) cat <<EOF
 basicConstraints = critical,CA:FALSE
@@ -196,9 +204,10 @@ issue "$R" leaf-under-sub-ca "$(person "(path length violation)")" 1014 $NB $NA 
 # Source scenarios (ticket 06, see generate_sources.sh).
 #  leaf-revoked: qsign profile, revoked in the CRLs and OCSP responses.
 #  tsa, ocsp-responder: delegated by the intermediate.
-for n in leaf-revoked tsa ocsp-responder; do mkkey rsa "$R/$n.key"; done
+for n in leaf-revoked tsa tsa-noeku ocsp-responder; do mkkey rsa "$R/$n.key"; done
 issue "$R" leaf-revoked "$(person "(revoked)")" 1020 $NB $NA qsign intermediate
 issue "$R" tsa "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048" 1021 $NB $NA tsa intermediate
+issue "$R" tsa-noeku "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048 (no timeStamping EKU)" 1023 $NB $NA tsa-noeku intermediate
 issue "$R" ocsp-responder "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048" 1022 $NB $NA ocsp intermediate
 
 # --- content --------------------------------------------------------------------------

@@ -10,6 +10,7 @@ const _rsaEncryptionOid = '1.2.840.113549.1.1.1';
 const _subjectKeyIdentifierOid = '2.5.29.14';
 const _keyUsageOid = '2.5.29.15';
 const _basicConstraintsOid = '2.5.29.19';
+const _extendedKeyUsageOid = '2.5.29.37';
 
 /// Bits of the keyUsage extension (RFC 5280 4.2.1.3), in bit order.
 enum KeyUsageFlag {
@@ -69,6 +70,7 @@ final class X509Certificate {
     required this.signatureValue,
     required this.keyUsage,
     required this.basicConstraints,
+    required this.extendedKeyUsage,
   });
 
   /// Parses a DER certificate. Throws [FormatException] when [der] is not a
@@ -135,6 +137,7 @@ final class X509Certificate {
       signatureValue: top[2].asBitString.bytes,
       keyUsage: _parseKeyUsage(extensions),
       basicConstraints: _parseBasicConstraints(extensions),
+      extendedKeyUsage: _parseExtendedKeyUsage(extensions),
     );
   }
 
@@ -166,6 +169,10 @@ final class X509Certificate {
 
   /// Null when the extension is absent.
   final BasicConstraints? basicConstraints;
+
+  /// OIDs of the extendedKeyUsage extension (RFC 5280 4.2.1.12); null when
+  /// the extension is absent.
+  final List<String>? extendedKeyUsage;
 
   /// The subjectKeyIdentifier extension value, if present.
   Uint8List? get subjectKeyIdentifier {
@@ -230,6 +237,14 @@ BasicConstraints? _parseBasicConstraints(List<X509Extension> exts) {
     throw const StructureException('BasicConstraints has extra elements');
   }
   return BasicConstraints(isCa: isCa, pathLenConstraint: pathLen);
+}
+
+List<String>? _parseExtendedKeyUsage(List<X509Extension> exts) {
+  final e = _find(exts, _extendedKeyUsageOid);
+  if (e == null) return null;
+  return List.unmodifiable([
+    for (final p in decodeDer(e.value).sequenceOf('ExtKeyUsageSyntax')) p.asOid,
+  ]);
 }
 
 List<X509Extension> _parseExtensions(Asn1Element wrapper) {

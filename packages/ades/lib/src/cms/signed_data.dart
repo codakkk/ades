@@ -60,6 +60,7 @@ final class CmsSignerInfo {
     required this.signedAttributes,
     required this.signatureAlgorithmOid,
     required this.signature,
+    this.unsignedAttributes = const {},
   });
 
   final SignerIdentifier identifier;
@@ -67,6 +68,11 @@ final class CmsSignerInfo {
   final CmsSignedAttributes? signedAttributes;
   final String signatureAlgorithmOid;
   final Uint8List signature;
+
+  /// Unsigned attribute values by OID (for example signature timestamps). Not
+  /// covered by the signature, so never trusted on their own; a malformed
+  /// attribute is skipped.
+  final Map<String, List<Asn1Element>> unsignedAttributes;
 }
 
 /// A parsed CMS SignedData (RFC 5652 5).
@@ -232,7 +238,20 @@ CmsSignerInfo _parseSignerInfo(Asn1Element e) {
   if (f.length < i + 2) throw const StructureException('SignerInfo too short');
   final sigAlg = _algorithmOid(f[i++], 'signatureAlgorithm');
   final sig = octetStringBytes(f[i++]);
-  if (i < f.length && f[i].isContext(1)) i++; // unsignedAttrs: not used
+  final unsigned = <String, List<Asn1Element>>{};
+  if (i < f.length && f[i].isContext(1)) {
+    for (final a in f[i].childrenOf('unsignedAttrs')) {
+      try {
+        final p = a.sequenceOf('Attribute');
+        if (p.length == 2) {
+          unsigned.putIfAbsent(p[0].asOid, () => []).addAll(p[1].setOf('v'));
+        }
+      } on Object {
+        // skipped: an unreadable unsigned attribute proves nothing
+      }
+    }
+    i++;
+  }
   if (i != f.length) {
     throw const StructureException('SignerInfo has unexpected elements');
   }
@@ -242,6 +261,7 @@ CmsSignerInfo _parseSignerInfo(Asn1Element e) {
     signedAttributes: attrs,
     signatureAlgorithmOid: sigAlg,
     signature: sig,
+    unsignedAttributes: unsigned,
   );
 }
 

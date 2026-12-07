@@ -13,6 +13,7 @@ import '../x509/time.dart';
 import '../x509/trust_anchor.dart';
 import 'diagnostic_data.dart';
 import 'indication.dart';
+import 'signer_checks.dart';
 import 'warning.dart';
 
 /// Collect stage: parses [bytes] and gathers every fact decide needs.
@@ -230,7 +231,7 @@ Future<SignatureDiagnostic> _collectSignature(
   // Signing certificate identification.
   int? certIdx;
   for (var i = 0; i < certs.length; i++) {
-    if (_matchesSid(si.identifier, certs[i])) {
+    if (matchesSignerIdentifier(si.identifier, certs[i])) {
       certIdx = i;
       break;
     }
@@ -240,7 +241,7 @@ Future<SignatureDiagnostic> _collectSignature(
   SigningCertificateReference? ref;
   bool? refMatches;
   try {
-    ref = await _parseReference(
+    ref = await parseSigningCertificateReference(
       attrs,
       certIdx == null ? null : certs[certIdx],
       crypto,
@@ -298,7 +299,7 @@ Future<SignatureDiagnostic> _collectSignature(
   // Cryptographic check.
   SignatureCheckStatus? check;
   if (certIdx != null && attrs != null) {
-    check = await _checkSignature(
+    check = await checkSignerInfoSignature(
       si,
       attrs.dtbs,
       digestAlg,
@@ -444,81 +445,5 @@ Future<bool> _issuedBy(
     );
   } on Object {
     return false;
-  }
-}
-
-bool _matchesSid(SignerIdentifier sid, X509Certificate c) => switch (sid) {
-  IssuerAndSerial() =>
-    bytesEqual(sid.issuerDer, c.issuerDer) &&
-        sid.serialNumber == c.serialNumber,
-  SubjectKeyId() =>
-    c.subjectKeyIdentifier != null &&
-        bytesEqual(sid.keyId, c.subjectKeyIdentifier!),
-};
-
-Future<SigningCertificateReference?> _parseReference(
-  CmsSignedAttributes? attrs,
-  X509Certificate? signer,
-  CryptoProvider crypto,
-) async {
-  if (attrs == null) return null;
-  final v2 = attrs.byOid[CmsOids.signingCertificateV2];
-  final v1 = attrs.byOid[CmsOids.signingCertificate];
-  final isV2 = v2 != null && v2.isNotEmpty;
-  final values = isV2 ? v2 : v1;
-  if (values == null || values.isEmpty) return null;
-  if (values.length != 1) throw const StructureException('duplicate attribute');
-  final sc = values.single.sequenceOf('SigningCertificate');
-  final certs = sc.first.sequenceOf('certs');
-  if (certs.isEmpty) throw const StructureException('empty certs');
-  final id = certs.first.sequenceOf('ESSCertID');
-  var i = 0;
-  DigestAlgorithm? alg = isV2 ? DigestAlgorithm.sha256 : DigestAlgorithm.sha1;
-  if (isV2 && id[i].tag == Asn1Tag.sequence) {
-    final p = id[i++].sequenceOf('hashAlgorithm');
-    alg = DigestAlgorithm.fromOid(p[0].asOid);
-  }
-  final hash = id[i++].asOctetString;
-  bool? issuerSerial;
-  if (i < id.length && signer != null) {
-    final is_ = id[i].sequenceOf('IssuerSerial');
-    final gns = is_[0].sequenceOf('GeneralNames');
-    final serial = is_[1].expect(Asn1Tag.integer, 'serialNumber').asInteger;
-    final dir = gns.where((g) => g.isContext(4)).toList();
-    issuerSerial =
-        serial == signer.serialNumber &&
-        dir.length == 1 &&
-        bytesEqual(dir.single.children!.single.encoded, signer.issuerDer);
-  }
-  return SigningCertificateReference(
-    version: isV2 ? 2 : 1,
-    hashAlgorithm: alg,
-    certHash: hash,
-    issuerSerialMatches: issuerSerial,
-  );
-}
-
-Future<SignatureCheckStatus> _checkSignature(
-  CmsSignerInfo si,
-  Uint8List dtbs,
-  DigestAlgorithm? digestAlg,
-  X509Certificate signingCertificate,
-  CryptoProvider crypto,
-) async {
-  final algorithm = SignatureAlgorithm.forCms(
-    si.signatureAlgorithmOid,
-    digestAlg,
-  );
-  if (algorithm == null) return SignatureCheckStatus.unsupported;
-  try {
-    final ok = await crypto.verify(
-      algorithm: algorithm,
-      key: signingCertificate.publicKey,
-      message: dtbs,
-      signature: si.signature,
-    );
-    return ok ? SignatureCheckStatus.verified : SignatureCheckStatus.invalid;
-  } on UnsupportedAlgorithmException {
-    return SignatureCheckStatus.unsupported;
   }
 }

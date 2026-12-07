@@ -256,6 +256,7 @@ void main() {
       InvalidDraftException() => 'draft',
       DraftMismatchException() => 'mismatch',
       SigningFailedException() => 'failed',
+      TimestampException() => 'timestamp',
     };
     expect(name(const WeakKeyException('x')), 'key');
   });

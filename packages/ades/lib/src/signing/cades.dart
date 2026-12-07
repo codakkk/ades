@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import '../asn1/asn1.dart';
@@ -7,7 +8,11 @@ import '../crypto/algorithms.dart';
 import '../crypto/crypto_provider.dart';
 import '../crypto/default_crypto_provider.dart';
 import '../crypto/stream_digester.dart';
+import '../validation/diagnostic_data.dart' show SignatureCheckStatus;
 import '../crypto/public_key.dart';
+import '../sources/sources.dart';
+import '../timestamp/rfc3161.dart';
+import '../timestamp/token.dart';
 import '../x509/certificate.dart';
 import 'credential.dart';
 import 'exceptions.dart';
@@ -224,14 +229,17 @@ abstract final class Cades {
   );
 
   /// One call: [prepareEnveloping] (or [prepareDetached] when [detached]),
-  /// the credential's `sign`, then [complete]. A failure inside the
-  /// credential is wrapped in [SigningFailedException].
+  /// the credential's `sign`, then [complete] (with [timestampSource], a
+  /// B-T signature). A failure inside the credential is wrapped in
+  /// [SigningFailedException].
   static Future<Uint8List> sign({
     required Uint8List document,
     required SigningCredential credential,
     SignatureAlgorithm algorithm = SignatureAlgorithm.rsaPkcs1v15Sha256,
     bool detached = false,
     DateTime? signingTime,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
     CryptoProvider crypto = const DefaultCryptoProvider(),
   }) async {
     final draft = await _prepare(
@@ -256,6 +264,8 @@ abstract final class Cades {
       draft: draft,
       value: value,
       document: document,
+      timestampSource: timestampSource,
+      timestampDigest: timestampDigest,
       crypto: crypto,
     );
   }
@@ -400,14 +410,27 @@ abstract final class Cades {
   /// before anything is assembled, so a mix-up cannot yield a wrong
   /// signature.
   ///
+  /// With a [timestampSource] the result is CAdES-B-T: a signature timestamp
+  /// (RFC 3161, over the signature value, hashed with [timestampDigest]) is
+  /// requested, checked and embedded as an unsigned attribute. The token is
+  /// checked before it is embedded: imprint, nonce ([timestampNonce] or a
+  /// random one), the TSA's signature and the TSA certificate (present,
+  /// matching its signed reference, id-kp-timeStamping). Whether the TSA is
+  /// trusted is for validation to say; creation has no trust anchors.
+  ///
   /// Throws [DraftMismatchException] when [document] is not the document the
   /// draft was prepared for, when [value] is not in the encoding the
   /// algorithm needs, or when [value] is not a valid signature over the
-  /// draft's DTBS.
+  /// draft's DTBS; [WeakDigestException] for a SHA-1 [timestampDigest];
+  /// [TimestampException] when the timestamp cannot be obtained or is bad
+  /// (nothing is embedded then).
   static Future<Uint8List> complete({
     required SignatureDraft draft,
     required SignatureValue value,
     required Uint8List document,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
+    BigInt? timestampNonce,
     CryptoProvider crypto = const DefaultCryptoProvider(),
   }) async {
     final alg = draft.signatureAlgorithm;
@@ -418,7 +441,16 @@ abstract final class Cades {
       );
     }
     final (cert, signature) = await _checkValue(draft, value, crypto);
-    final frame = _frame(draft, cert, signature, document.length);
+    final timestamp = timestampSource == null
+        ? null
+        : await _signatureTimestamp(
+            timestampSource,
+            timestampDigest,
+            timestampNonce,
+            Uint8List.fromList(signature.bytes),
+            crypto,
+          );
+    final frame = _frame(draft, cert, signature, document.length, [?timestamp]);
     final withDocument = draft.kind == SignatureDraftKind.cadesEnveloping;
     final out = Uint8List(
       frame.prefix.length +
@@ -494,6 +526,107 @@ abstract final class Cades {
     } finally {
       if (!finished) digester.abort();
     }
+  }
+
+  /// Asks [source] to timestamp [signature], checks the token and returns the
+  /// unsigned attribute that carries it.
+  static Future<Asn1Element> _signatureTimestamp(
+    TimestampSource source,
+    DigestAlgorithm digest,
+    BigInt? nonce,
+    Uint8List signature,
+    CryptoProvider crypto,
+  ) async {
+    if (digest == DigestAlgorithm.sha1) {
+      throw const WeakDigestException(
+        'SHA-1 is not allowed for a timestamp imprint',
+      );
+    }
+    final sent = nonce ?? _randomNonce();
+    final request = buildTimeStampReq(
+      algorithm: digest,
+      imprint: await crypto.digest(digest, signature),
+      nonce: sent,
+    );
+    final Uint8List responseDer;
+    try {
+      responseDer = await source.timestamp(request);
+    } on Object catch (e) {
+      throw TimestampException(
+        TimestampFailure.sourceFailed,
+        'the timestamp source failed: $e',
+        cause: e,
+      );
+    }
+    final TimeStampResponse response;
+    try {
+      response = parseTimeStampResp(responseDer);
+    } on FormatException catch (e) {
+      throw TimestampException(TimestampFailure.malformedResponse, e.message);
+    }
+    final token = response.token;
+    if (!response.granted || token == null) {
+      throw TimestampException(
+        TimestampFailure.rejected,
+        'the TSA did not grant the timestamp (status ${response.status})',
+      );
+    }
+    final seen = await TokenInspection.inspect(token, signature, crypto);
+    if (seen.formatFailure != null) {
+      throw TimestampException(
+        TimestampFailure.malformedResponse,
+        seen.formatFailure!,
+      );
+    }
+    final tst = seen.tst!;
+    if (tst.hashAlgorithmOid != digest.oid || seen.imprintMatches != true) {
+      throw const TimestampException(
+        TimestampFailure.wrongImprint,
+        'the timestamp does not cover this signature value',
+      );
+    }
+    if (tst.nonce != sent) {
+      throw const TimestampException(
+        TimestampFailure.wrongNonce,
+        'the timestamp does not carry the nonce of the request',
+      );
+    }
+    if (seen.signatureCheck == null) {
+      throw const TimestampException(
+        TimestampFailure.badCertificate,
+        'the TSA certificate is not in the token',
+      );
+    }
+    if (seen.signatureCheck != SignatureCheckStatus.verified ||
+        seen.messageDigestMatches != true) {
+      throw const TimestampException(
+        TimestampFailure.badSignature,
+        'the signature of the timestamp token does not verify',
+      );
+    }
+    if (seen.referenceMatches != true ||
+        seen.tsaCertificate!.extendedKeyUsage?.contains(
+              TimestampOids.keyPurposeTimeStamping,
+            ) !=
+            true) {
+      throw const TimestampException(
+        TimestampFailure.badCertificate,
+        'the TSA certificate does not match its signed reference or lacks '
+        'the timeStamping key usage',
+      );
+    }
+    return Asn1Element.sequence([
+      Asn1Element.oid(TimestampOids.signatureTimeStampToken),
+      Asn1Element.setOf([decodeDer(token)]),
+    ]);
+  }
+
+  /// A positive 63-bit nonce.
+  static BigInt _randomNonce() {
+    final r = Random.secure();
+    return (BigInt.from(r.nextInt(1 << 31)) << 32) |
+        BigInt.from(r.nextInt(1 << 32)) |
+        BigInt.one;
   }
 
   /// Everything about [value] that does not involve the document: the
@@ -596,8 +729,9 @@ BigInt _bigInt(List<int> bytes) {
   SignatureDraft draft,
   X509Certificate cert,
   SignatureValue value,
-  int documentLength,
-) {
+  int documentLength, [
+  List<Asn1Element> unsignedAttributes = const [],
+]) {
   const contextAttrs = Asn1Tag(Asn1Class.contextSpecific, true, 0);
   final digestAlgorithm = Asn1Element.sequence([
     Asn1Element.oid(draft.signatureAlgorithm.digest.oid),
@@ -618,6 +752,12 @@ BigInt _bigInt(List<int> bytes) {
         Asn1Element.nullValue(),
     ]),
     Asn1Element.octetString(Uint8List.fromList(value.bytes)),
+    if (unsignedAttributes.isNotEmpty)
+      Asn1Element.constructed(
+        const Asn1Tag(Asn1Class.contextSpecific, true, 1),
+        [...unsignedAttributes]
+          ..sort((a, b) => compareSetOfEncodings(a.encoded, b.encoded)),
+      ),
   ]);
   final certs = [
     for (final der in [draft.signingCertificate, ...draft.chain])

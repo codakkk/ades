@@ -47,6 +47,42 @@ final class DraftMismatchException extends AdesException {
   const DraftMismatchException(super.message);
 }
 
+/// Why a timestamp was refused at creation.
+enum TimestampFailure {
+  /// The timestamp source threw (network down, TSA unreachable).
+  sourceFailed,
+
+  /// The TSA answered with a status other than granted.
+  rejected,
+
+  /// The response or the token inside it cannot be read.
+  malformedResponse,
+
+  /// The token attests another hash than the one that was requested.
+  wrongImprint,
+
+  /// The token does not carry the nonce of the request.
+  wrongNonce,
+
+  /// The token's signature, or its messageDigest, does not verify.
+  badSignature,
+
+  /// The TSA certificate is missing, does not match its signed reference,
+  /// or lacks the timeStamping extended key usage.
+  badCertificate,
+}
+
+/// A timestamp could not be obtained or did not pass the checks made before
+/// it is embedded. Nothing was embedded: no signature is returned.
+final class TimestampException extends AdesException {
+  const TimestampException(this.reason, super.message, {this.cause});
+
+  final TimestampFailure reason;
+
+  /// What the timestamp source threw, for [TimestampFailure.sourceFailed].
+  final Object? cause;
+}
+
 /// A signing credential failed while signing. [cause] is what it threw.
 /// (Raised by the one-call sign of ticket 10 and by signing vehicles.)
 final class SigningFailedException extends AdesException {
