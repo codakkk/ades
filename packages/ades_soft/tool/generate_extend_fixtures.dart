@@ -23,6 +23,8 @@ import 'dart:typed_data';
 
 import 'package:ades/ades.dart';
 
+import 'openssl_query.dart';
+
 final nonce = BigInt.parse('1311768467463790320');
 final fixtures = Directory('fixtures/tier1');
 
@@ -163,8 +165,7 @@ ordering = no
 tsa_name = no
 ess_cert_id_alg = sha256
 ''');
-    final query = File('${fixtures.path}/sources/$name.tsq')
-      ..writeAsBytesSync(timeStampReq);
+    final query = opensslQuery(openssl, work, fixtures, timeStampReq, name);
     final reply = File('${fixtures.path}/sources/$name.tsr');
     _run(openssl, [
       'ts',

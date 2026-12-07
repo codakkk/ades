@@ -14,6 +14,8 @@ import 'dart:typed_data';
 import 'package:ades/ades.dart';
 import 'package:ades_soft/ades_soft.dart';
 
+import 'openssl_query.dart';
+
 final fixtures = Directory('fixtures/tier1');
 
 Future<void> main() async {
@@ -79,8 +81,13 @@ ordering = no
 tsa_name = no
 ess_cert_id_alg = sha256
 ''');
-    final query = File('${fixtures.path}/sources/rsa2048-past.tsq')
-      ..writeAsBytesSync(timeStampReq);
+    final query = opensslQuery(
+      openssl,
+      work,
+      fixtures,
+      timeStampReq,
+      'rsa2048-past',
+    );
     final reply = File('${fixtures.path}/sources/rsa2048-past.tsr');
     final r = Process.runSync(openssl, [
       'ts',

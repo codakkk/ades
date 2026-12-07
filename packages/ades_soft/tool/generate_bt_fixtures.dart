@@ -20,6 +20,8 @@ import 'dart:typed_data';
 import 'package:ades/ades.dart';
 import 'package:ades_soft/ades_soft.dart';
 
+import 'openssl_query.dart';
+
 /// Fixed nonce of the request; tests that replay the response use it too.
 final nonce = BigInt.parse('1311768467463790320');
 
@@ -126,8 +128,13 @@ ordering = no
 tsa_name = no
 ess_cert_id_alg = sha256
 ''');
-    final query = File('${fixtures.path}/sources/rsa2048-bt.tsq')
-      ..writeAsBytesSync(timeStampReq);
+    final query = opensslQuery(
+      openssl,
+      work,
+      fixtures,
+      timeStampReq,
+      'rsa2048-bt',
+    );
     final reply = File('${fixtures.path}/sources/rsa2048-bt.tsr');
     _run(openssl, [
       'ts',
@@ -209,23 +216,17 @@ null = NULL:
       '-out',
       token,
     ]);
-    // TimeStampResp ::= SEQUENCE { status PKIStatusInfo { granted }, token }
-    final body = [
-      0x30,
-      0x03,
-      0x02,
-      0x01,
-      0x00,
-      ...File(token).readAsBytesSync(),
-    ];
-    final len = body.length;
-    final header = len < 0x80
-        ? [0x30, len]
-        : len < 0x100
-        ? [0x30, 0x81, len]
-        : [0x30, 0x82, len >> 8, len & 0xff];
-    final reply = File('${fixtures.path}/sources/rsa2048-bt-noeku.tsr')
-      ..writeAsBytesSync([...header, ...body]);
+    // OpenSSL wraps the token into a granted TimeStampResp.
+    final reply = File('${fixtures.path}/sources/rsa2048-bt-noeku.tsr');
+    _run(openssl, [
+      'ts',
+      '-reply',
+      '-in',
+      token,
+      '-token_in',
+      '-out',
+      reply.path,
+    ]);
     stdout.writeln('wrote ${reply.path}');
     return reply.readAsBytesSync();
   }
