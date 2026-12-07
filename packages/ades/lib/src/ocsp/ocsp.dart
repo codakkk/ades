@@ -238,9 +238,11 @@ BasicOcspResponse _parseBasic(Asn1Element e) {
   ];
   Uint8List? nonce;
   if (i < d.length && d[i].isContext(1)) {
-    for (final ext in d[i].childrenOf('responseExtensions').single.sequenceOf(
-      'Extensions',
-    )) {
+    for (final ext
+        in d[i]
+            .childrenOf('responseExtensions')
+            .single
+            .sequenceOf('Extensions')) {
       final x = ext.sequenceOf('Extension');
       if (x.length < 2 || x[0].asOid != OcspOids.nonce) continue;
       final value = x.last.asOctetString;
