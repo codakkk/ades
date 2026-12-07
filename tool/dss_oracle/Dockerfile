@@ -6,7 +6,8 @@ RUN mvn -B -q dependency:go-offline
 COPY src src
 RUN mvn -B -q package -DskipTests
 # The DSS default policy shipped in the pinned jar, and a variant with revocation
-# availability ignored (our "no-revocation" policy: revocationDataAvailable = ignore).
+# availability ignored (our "no-revocation" policy: revocationDataAvailable = ignore), and one
+# with a maximum revocation freshness of one day ("max-freshness-1d").
 RUN mkdir -p /out/policy \
  && mkdir /tmp/pj \
  && (cd /tmp/pj && jar xf /src/target/lib/dss-policy-jaxb-*.jar policy/constraint.xml) \
@@ -14,7 +15,10 @@ RUN mkdir -p /out/policy \
  && sed -e 's/<RevocationDataAvailable Level="[A-Z]*"/<RevocationDataAvailable Level="IGNORE"/' \
         -e 's/<AcceptableRevocationDataFound Level="[A-Z]*"/<AcceptableRevocationDataFound Level="IGNORE"/' \
         /out/policy/default.xml > /out/policy/no-revocation.xml \
- && ! cmp -s /out/policy/default.xml /out/policy/no-revocation.xml
+ && ! cmp -s /out/policy/default.xml /out/policy/no-revocation.xml \
+ && sed -e 's/<RevocationFreshness Level="[A-Z]*" Unit="DAYS" Value="0"/<RevocationFreshness Level="FAIL" Unit="DAYS" Value="1"/' \
+        /out/policy/default.xml > /out/policy/max-freshness-1d.xml \
+ && ! cmp -s /out/policy/default.xml /out/policy/max-freshness-1d.xml
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

@@ -12,9 +12,11 @@ dart run tool/dss_oracle/run.dart --check    # regenerate to a temp dir, exit 1 
 dart run tool/dss_oracle/run.dart --only <case-id>
 ```
 
-The container runs with `--network none`: no AIA, no CRL/OCSP, no trusted lists. Cases come from `fixtures/tier1/oracle-cases.json` (fixed `validationTime`, one trust anchor per case, optional detached `content`, `policy`).
+The container runs with `--network none`: no AIA, no CRL, no trusted lists; OCSP responses come only from a case's optional `ocsp` list (DER `OCSPResponse` files, offered for every certificate, as DSS's offline OCSP source; `Oracle.java`). Cases come from `fixtures/tier1/oracle-cases.json` (fixed `validationTime`, one trust anchor per case, optional detached `content`, `policy`).
 
 Policies (files baked into the image from the pinned DSS jar): `default` is DSS's own `constraint.xml`; `no-revocation` is the same with `RevocationDataAvailable` and `AcceptableRevocationDataFound` set to IGNORE. It maps to our `ValidationPolicy(revocationDataAvailable: ConstraintLevel.ignore)` and is the only way to see TOTAL-PASSED offline. Each case is run under both: `<fixture>.dss.json` and `<fixture>.dss-norev.json`.
+
+The `max-freshness-1d` policy is the default with `RevocationFreshness` set to `Level="FAIL" Unit="DAYS" Value="1"` (ours: `ValidationPolicy(maxFreshness: Duration(days: 1))`). The `ocsp-*` cases (ticket 08) use the `ocsp` list; their goldens are `<fixture>.dss-<case id>.json`.
 
 Per-case `validationTime` (optional) overrides the manifest's: the B-T fixtures need a time after their timestamp's genTime. `level`, `bestSignatureTime` and `timestamps` are compared when the golden has them (`onlyFactsStatedBy`), so a backend that predates them is not reported as different.
 
@@ -30,7 +32,7 @@ The CAdES-B-T fixtures (`signatures/ours/rsa2048-qsign-bt*.p7m`, `sources/rsa204
 {
   "dssVersion": "6.5.1",
   "validationTime": "2026-11-10T00:00:00Z",
-  "policy": "default" | "no-revocation",
+  "policy": "default" | "no-revocation" | "max-freshness-1d",
   "error": "...",              // only when the harness itself failed; the runner refuses to write it
   "signatures": [{
     "index": 0,

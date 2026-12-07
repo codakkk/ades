@@ -479,6 +479,188 @@
       "golden": "signatures/ours/rsa2048-qsign-bt-forged.p7m.dss-norev.json",
       "policy": "no-revocation",
       "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ocsp-good",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-good-ca-signed",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-good-ca-signed.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-ca-signed.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-stale-next-update",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-stale-next-update.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-stale.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-missing-intermediate",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-missing-intermediate.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der"
+      ]
+    },
+    {
+      "id": "ocsp-wrong-responder",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-wrong-responder.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-wrong-responder.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-other-certificate",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-other-certificate.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-unknown",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-unknown.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-unknown.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-revoked-before-validation",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-revoked-before-validation.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked-later.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-revoked-after-validation",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-revoked-after-validation.json",
+      "policy": "default",
+      "validationTime": "2026-12-10T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked-later.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-responder-without-nocheck",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-responder-without-nocheck.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-checked-responder.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-responder-without-nocheck-proven",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-responder-without-nocheck-proven.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-checked-responder.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-checked-responder-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-max-freshness-within",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-max-freshness-within.json",
+      "policy": "max-freshness-1d",
+      "validationTime": "2026-12-07T20:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-max-freshness-exceeded",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-ocsp-max-freshness-exceeded.json",
+      "policy": "max-freshness-1d",
+      "validationTime": "2026-12-09T20:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ]
+    },
+    {
+      "id": "ocsp-bt-good",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-ocsp-bt-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "ocsp-bt-issued-before-timestamp",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-ocsp-bt-issued-before-timestamp.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
     }
   ]
 }

@@ -68,6 +68,7 @@ Future<void> main(List<String> args) async {
           c['validationTime'] ?? time,
           '-',
           c['policy'] ?? 'default',
+          ((c['ocsp'] as List?)?.join(',')) ?? '-',
         ].join('\t'),
       );
     }

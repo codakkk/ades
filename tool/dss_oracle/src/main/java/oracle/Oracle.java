@@ -17,6 +17,7 @@ import eu.europa.esig.dss.spi.validation.CertificateVerifier;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
 import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
+import eu.europa.esig.dss.spi.x509.revocation.ocsp.ExternalResourcesOCSPSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
 import eu.europa.esig.dss.validation.reports.Reports;
 
@@ -30,9 +31,9 @@ import java.util.List;
 
 /**
  * Thin DSS oracle CLI. Input: a TSV manifest, one case per line:
- * id TAB signaturePath TAB contentPath-or-"-" TAB trustAnchorPath TAB validationTimeIso TAB poolPaths (comma list or "-") TAB policy ("default" or "no-revocation", files in /app/policy).
+ * id TAB signaturePath TAB contentPath-or-"-" TAB trustAnchorPath TAB validationTimeIso TAB poolPaths (comma list or "-") TAB policy ("default" or "no-revocation", files in /app/policy) TAB ocspPaths (comma list of DER OCSPResponse files, or "-"/absent).
  * Output: one normalized JSON file per case at outDir/id.json (format documented in tool/dss_oracle/README.md).
- * Offline: no data loaders, no AIA, no revocation sources, no trusted lists. Default DSS validation policy.
+ * Offline: no data loaders, no AIA, no trusted lists; revocation only from the OCSP files of the manifest. Default DSS validation policy.
  */
 public final class Oracle {
   static String dssVersion = "unknown";
@@ -73,6 +74,11 @@ public final class Oracle {
       CommonCertificateSource pool = new CommonCertificateSource();
       for (String p : f[5].split(",")) pool.addCertificate(DSSUtils.loadCertificate(base.resolve(p).toFile()));
       verifier.setAdjunctCertSources(pool);
+    }
+    if (f.length > 7 && !f[7].equals("-") && !f[7].isEmpty()) {
+      List<DSSDocument> ocsps = new ArrayList<>();
+      for (String p : f[7].split(",")) ocsps.add(new FileDocument(base.resolve(p).toFile()));
+      verifier.setOcspSource(new ExternalResourcesOCSPSource(ocsps.toArray(new DSSDocument[0])));
     }
     SignedDocumentValidator v = SignedDocumentValidator.fromDocument(sig);
     v.setCertificateVerifier(verifier);
