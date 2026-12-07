@@ -11,7 +11,8 @@ import 'environment.dart';
 /// credentials ([pickAutoModule]). Every credential (certificate) found on the
 /// tokens is listed; `--pkcs11-credential` picks one (1-based number or
 /// label), otherwise the user is asked when there is more than one. The PIN
-/// is requested through [CliEnvironment.promptPassword], once per token.
+/// is requested through [CliEnvironment.promptPassword], once per token, and
+/// again before each signature with an always-authenticate key.
 final class Pkcs11CredentialSource extends CredentialSource {
   const Pkcs11CredentialSource();
 
@@ -51,7 +52,7 @@ final class Pkcs11CredentialSource extends CredentialSource {
       module = await Pkcs11Module.load(
         path,
         onPin: (req) async {
-          final pin = await env.promptPassword('PIN for "${req.tokenLabel}": ');
+          final pin = await env.promptPassword(pkcs11PinPrompt(req));
           return pin.isEmpty ? null : pin;
         },
       );
@@ -187,3 +188,10 @@ Future<String> pickAutoModule(
   }
   throw CredentialSourceException('$b');
 }
+
+/// The PIN prompt for [req]. The per-signature PIN of an always-authenticate
+/// key (CNS qualified signature) gets its own wording, so the user does not
+/// read the second prompt as a retry after a wrong PIN.
+String pkcs11PinPrompt(PinRequest req) => req.forSignature
+    ? 'PIN again, to authorise the signature with "${req.credentialLabel}": '
+    : 'PIN for "${req.tokenLabel}": ';

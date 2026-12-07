@@ -106,7 +106,10 @@ class _SignerPageState extends State<SignerPage> {
     context: context,
     barrierDismissible: false,
     builder: (_) => PinDialog(
-      title: 'PIN for ${r.tokenLabel}',
+      // The always-authenticate signature key asks again right before signing.
+      title: r.forSignature
+          ? 'PIN again to authorise the signature'
+          : 'PIN for ${r.tokenLabel}',
       subtitle: 'Signing with "${r.credentialLabel}"',
     ),
   );
