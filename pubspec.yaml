@@ -5,6 +5,7 @@ environment:
 workspace:
   - packages/ades
   - packages/ades_soft
+  - packages/ades_online
   - packages/ades_pkcs11
   - packages/ades_cli
 dev_dependencies:

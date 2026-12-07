@@ -19,6 +19,7 @@ The roadmap goes up to 1.0: CAdES + PAdES from B-B to B-LTA with trusted-list qu
 |---|---|
 | [`packages/ades`](packages/ades) | Pure-Dart core. No `dart:io`, no native code, and it never touches private keys. |
 | [`packages/ades_soft`](packages/ades_soft) | In-memory credentials (PKCS#12/PEM). Not hardened against side channels: use it for tests only. |
+| [`packages/ades_online`](packages/ades_online) | HTTP sources (RFC 3161 timestamps) on `package:http`; works on the VM and in the browser. |
 | [`packages/ades_pkcs11`](packages/ades_pkcs11) | Smart cards and HSMs through PKCS#11 (`dart:ffi`). |
 | [`packages/ades_cli`](packages/ades_cli) | `ades sign` / `ades validate` command line. |
 | [`examples/cns_signer_flutter`](examples/cns_signer_flutter) | Flutter desktop example that signs with a CNS card. |
@@ -28,6 +29,7 @@ The roadmap goes up to 1.0: CAdES + PAdES from B-B to B-LTA with trusted-list qu
 ```sh
 dart pub get
 (cd packages/ades && dart test)
+(cd packages/ades_online && dart test)
 dart run ades_cli:ades --help
 ```
 
