@@ -7,7 +7,8 @@ COPY src src
 RUN mvn -B -q package -DskipTests
 # The DSS default policy shipped in the pinned jar, and a variant with revocation
 # availability ignored (our "no-revocation" policy: revocationDataAvailable = ignore), and one
-# with a maximum revocation freshness of one day ("max-freshness-1d").
+# with a maximum revocation freshness of one day ("max-freshness-1d"), and
+# with TimestampDelay failing beyond 1 or 365 days ("timestamp-delay-1d", "timestamp-delay-365d").
 RUN mkdir -p /out/policy \
  && mkdir /tmp/pj \
  && (cd /tmp/pj && jar xf /src/target/lib/dss-policy-jaxb-*.jar policy/constraint.xml) \
@@ -18,7 +19,12 @@ RUN mkdir -p /out/policy \
  && ! cmp -s /out/policy/default.xml /out/policy/no-revocation.xml \
  && sed -e 's/<RevocationFreshness Level="[A-Z]*" Unit="DAYS" Value="0"/<RevocationFreshness Level="FAIL" Unit="DAYS" Value="1"/' \
         /out/policy/default.xml > /out/policy/max-freshness-1d.xml \
- && ! cmp -s /out/policy/default.xml /out/policy/max-freshness-1d.xml
+ && ! cmp -s /out/policy/default.xml /out/policy/max-freshness-1d.xml \
+ && for d in 1 365; do \
+      sed -e "s/<TimestampDelay Level=\"[A-Z]*\" Unit=\"DAYS\" Value=\"0\"/<TimestampDelay Level=\"FAIL\" Unit=\"DAYS\" Value=\"$d\"/" \
+        /out/policy/default.xml > /out/policy/timestamp-delay-${d}d.xml \
+      && ! cmp -s /out/policy/default.xml /out/policy/timestamp-delay-${d}d.xml; \
+    done
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

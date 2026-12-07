@@ -279,6 +279,20 @@
       "ours": null,
       "dss": "OUT_OF_BOUNDS_NO_POE",
       "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
+    },
+    {
+      "case": "timestamp-delay-1d",
+      "path": "signatures[0].blocks.SAV.indication",
+      "ours": "INDETERMINATE",
+      "dss": "PASSED",
+      "reason": "Only the block differs: both end INDETERMINATE / SIG_CONSTRAINTS_FAILURE with a TimestampDelay of 1 day exceeded (probed with the timestamp-delay-1d policy; 365 days passes in both). DSS 6.5.1 reports the delay outside the SAV block (its blocks all PASSED), we report it as a failed signature acceptance validation."
+    },
+    {
+      "case": "timestamp-delay-1d",
+      "path": "signatures[0].blocks.SAV.subIndication",
+      "ours": "SIG_CONSTRAINTS_FAILURE",
+      "dss": null,
+      "reason": "Only the block differs: both end INDETERMINATE / SIG_CONSTRAINTS_FAILURE with a TimestampDelay of 1 day exceeded (probed with the timestamp-delay-1d policy; 365 days passes in both). DSS 6.5.1 reports the delay outside the SAV block (its blocks all PASSED), we report it as a failed signature acceptance validation."
     }
   ]
 }

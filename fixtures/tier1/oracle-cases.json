@@ -1153,6 +1153,32 @@
       "golden": "signatures/ours/openssl-rsa2048-qsign-ext-blt.p7s.dss.json",
       "policy": "default",
       "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "timestamp-delay-1d",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-timestamp-delay-1d.json",
+      "policy": "timestamp-delay-1d",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "timestamp-delay-365d",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-timestamp-delay-365d.json",
+      "policy": "timestamp-delay-365d",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
     }
   ]
 }

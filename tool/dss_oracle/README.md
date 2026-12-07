@@ -16,7 +16,7 @@ The container runs with `--network none`: no AIA, no CRL, no trusted lists; OCSP
 
 Policies (files baked into the image from the pinned DSS jar): `default` is DSS's own `constraint.xml`; `no-revocation` is the same with `RevocationDataAvailable` and `AcceptableRevocationDataFound` set to IGNORE. It maps to our `ValidationPolicy(revocationDataAvailable: ConstraintLevel.ignore)` and is the only way to see TOTAL-PASSED offline. Each case is run under both: `<fixture>.dss.json` and `<fixture>.dss-norev.json`.
 
-The `max-freshness-1d` policy is the default with `RevocationFreshness` set to `Level="FAIL" Unit="DAYS" Value="1"` (ours: `ValidationPolicy(maxFreshness: Duration(days: 1))`). The `ocsp-*` cases (ticket 08) use the `ocsp` list; their goldens are `<fixture>.dss-<case id>.json`.
+The `max-freshness-1d` policy is the default with `RevocationFreshness` set to `Level="FAIL" Unit="DAYS" Value="1"` (ours: `ValidationPolicy(maxFreshness: Duration(days: 1))`). The `timestamp-delay-1d` and `timestamp-delay-365d` policies set `TimestampDelay` to `Level="FAIL"` with that many days (ours: `timestampDelay: fail` with `maxTimestampDelay`). The `ocsp-*` cases (ticket 08) use the `ocsp` list; their goldens are `<fixture>.dss-<case id>.json`.
 
 Per-case `validationTime` (optional) overrides the manifest's: the B-T fixtures need a time after their timestamp's genTime. `level`, `bestSignatureTime` and `timestamps` are compared when the golden has them (`onlyFactsStatedBy`), so a backend that predates them is not reported as different.
 

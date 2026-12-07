@@ -64,6 +64,14 @@ Future<Map<String, (Object?, Object?)>> diffCase(
       'max-freshness-1d' => const ValidationPolicy(
         maxFreshness: Duration(days: 1),
       ),
+      'timestamp-delay-1d' => const ValidationPolicy(
+        timestampDelay: ConstraintLevel.fail,
+        maxTimestampDelay: Duration(days: 1),
+      ),
+      'timestamp-delay-365d' => const ValidationPolicy(
+        timestampDelay: ConstraintLevel.fail,
+        maxTimestampDelay: Duration(days: 365),
+      ),
       _ => const ValidationPolicy(),
     },
   );
