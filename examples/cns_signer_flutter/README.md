@@ -69,10 +69,17 @@ Android, iOS and the web are not supported: there is no vendor middleware
 to load and no `dart:ffi` on the web. Mobile signing is planned through
 CIE/NFC (`ades_cie`, `ades_cie_flutter`) and remote signing (`ades_csc`).
 
-## Not verified
+## What is verified
 
-No real CNS card or vendor middleware was available when this was written:
-the app is tested with a fake credential source (widget tests), the isolate
-signer with a software key, and discovery/signing against SoftHSM2
-(`packages/ades_pkcs11/tool/test_in_docker.sh`). Vendor library names/paths
-are from memory of vendor documentation, not checked against installs.
+- `ades_pkcs11` against a real CNS, through the CLI: macOS (Apple silicon),
+  Bit4id universal middleware 1.4, Bit4id keyfour Lite token. Discovery,
+  credential listing, the two PIN prompts of the always-authenticate
+  signature key, and a CAdES-B-B signature that our validator accepts. See
+  "Verified so far" in `docs/tier2-real-cns.md`.
+- The app itself is tested with a fake credential source (widget tests), the
+  isolate signer with a software key, and discovery/signing against SoftHSM2
+  (`packages/ades_pkcs11/tool/test_in_docker.sh`).
+
+Not verified yet: this app on a real card, Windows and Linux middleware, and
+every vendor path except Bit4id on macOS (the others come from vendor
+documentation).
