@@ -71,15 +71,18 @@ CIE/NFC (`ades_cie`, `ades_cie_flutter`) and remote signing (`ades_csc`).
 
 ## What is verified
 
-- `ades_pkcs11` against a real CNS, through the CLI: macOS (Apple silicon),
-  Bit4id universal middleware 1.4, Bit4id keyfour Lite token. Discovery,
-  credential listing, the two PIN prompts of the always-authenticate
-  signature key, and a CAdES-B-B signature that our validator accepts. See
-  "Verified so far" in `docs/tier2-real-cns.md`.
-- The app itself is tested with a fake credential source (widget tests), the
+- This app on a real CNS: macOS (Apple silicon), Bit4id universal middleware
+  1.4, Bit4id keyfour Lite token. "Read card" finds the middleware and lists
+  both credentials; signing with the qualified credential shows the PIN
+  dialog twice (login, then "PIN again to authorise the signature") and
+  writes a `.p7m` that our validator accepts.
+- `ades_pkcs11` and the CLI on the same card: both credentials sign, and the
+  pinned DSS oracle agrees with our validator. See "Verified so far" in
+  `docs/tier2-real-cns.md`.
+- In CI the app is tested with a fake credential source (widget tests), the
   isolate signer with a software key, and discovery/signing against SoftHSM2
   (`packages/ades_pkcs11/tool/test_in_docker.sh`).
 
-Not verified yet: this app on a real card, Windows and Linux middleware, and
-every vendor path except Bit4id on macOS (the others come from vendor
-documentation).
+Not verified yet: a release (signed, notarized) build, Windows and Linux
+middleware, and every vendor path except Bit4id on macOS (the others come
+from vendor documentation).

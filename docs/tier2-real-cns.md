@@ -32,12 +32,12 @@ dart run packages/ades_cli/bin/ades.dart sign $T2/content/doc.txt \
 ```
 
 - The tool lists every credential found on the card (number, label, token, key usage) and asks which to use. Skip the question with `--pkcs11-credential <number|label>`.
-- `--pkcs11 auto` probes the known CNS middleware locations. Only the Bit4id macOS path is verified on a real card (see "Verified so far"); the others come from vendor documentation. `auto` stops when it finds more than one module (for example Bit4id and OpenSC both installed): pass the path then. **If you had to pass the path because `auto` found nothing or the wrong library, record the real location so the known list can be fixed.**
+- `--pkcs11 auto` probes the known CNS middleware locations. Only the Bit4id macOS path is verified on a real card (see "Verified so far"); the others come from vendor documentation. When several modules load (for example Bit4id and OpenSC both installed), `auto` keeps the one that sees credentials on the card; if none or several do, it stops and lists them: pass the path then. **If you had to pass the path because `auto` found nothing or the wrong library, record the real location so the known list can be fixed.**
 - The PIN is asked through the hidden prompt. On the qualified signature credential the PIN is asked **twice**: once to log in, then once more to authorise the signature (the key is always-authenticate). Enter the same PIN both times; the second prompt is not a retry after a wrong PIN. A wrong PIN counts against the card's retry counter: after one failure, stop and check the reader and card rather than retrying. Never script the PIN.
 
 Repeat for the other credential (`-o $T2/doc-auth.p7m`) and with `--detached` (`doc.txt.p7s`) if desired. Note which credential signed each file.
 
-Expected today: the qualified credential signs. If a CNS generation refuses (unsupported mechanism, ECDSA card, certificate visible only after login, always-authenticate keys) see "Known gaps" below and record the exact error.
+Expected today: both credentials sign. If a CNS generation refuses (unsupported mechanism, ECDSA card, certificate visible only after login) see "Known gaps" below and record the exact error.
 
 ## 2. Validate with our validator
 
@@ -116,4 +116,5 @@ From ticket 13/14 (not verifiable without hardware):
 
 | Date | OS | Middleware | Reader / token | Result |
 |---|---|---|---|---|
-| 2026-12-07 | macOS (Apple silicon) | Bit4id universal middleware 1.4, `/Library/bit4id/pkcs11/libbit4xpki.dylib` | Bit4id keyfour Lite, token model "SecID P71 CNS" | Discovery finds the library; both credentials listed without login (authentication: digitalSignature + keyEncipherment; signature: nonRepudiation, always-authenticate). CAdES-B-B signed with the signature credential, RSA with SHA-256. Our validator: TOTAL-PASSED with the issuing CA as anchor and `--ignore-revocation`. DSS not run yet. |
+| 2026-12-07 | macOS (Apple silicon) | Bit4id universal middleware 1.4, `/Library/bit4id/pkcs11/libbit4xpki.dylib` | Bit4id keyfour Lite, token model "SecID P71 CNS" | Discovery finds the library; both credentials listed without login (authentication: digitalSignature + keyEncipherment; signature: nonRepudiation, always-authenticate). CAdES-B-B signed with the signature credential, RSA with SHA-256. Our validator: TOTAL-PASSED with the issuing CA as anchor and `--ignore-revocation`. The authentication credential signs too (one PIN prompt). Pinned DSS 6.5.1 agrees on both credentials: TOTAL-PASSED with `no-revocation`, INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE with `default` (no revocation data offline), the same as ours. |
+| 2026-12-07 | macOS (Apple silicon) | same | same | Flutter example app (`examples/cns_signer_flutter`, debug build): discovery from the app, both credentials listed, PIN dialog shown twice for the signature credential (login, then "PIN again to authorise the signature"), `.p7m` written next to the file. Our validator: TOTAL-PASSED (issuing CA as anchor, `--ignore-revocation`). |
