@@ -32,8 +32,8 @@ dart run packages/ades_cli/bin/ades.dart sign $T2/content/doc.txt \
 ```
 
 - The tool lists every credential found on the card (number, label, token, key usage) and asks which to use. Skip the question with `--pkcs11-credential <number|label>`.
-- `--pkcs11 auto` probes the known CNS middleware locations. Those paths were written from memory (ticket 14) and are unverified: if `auto` finds nothing, or finds the wrong library, pass the path. **If you had to pass the path, record the real location so the known list can be fixed.**
-- The PIN is asked through the hidden prompt. A wrong PIN counts against the card's retry counter: after one failure, stop and check the reader and card rather than retrying. Never script the PIN.
+- `--pkcs11 auto` probes the known CNS middleware locations. Only the Bit4id macOS path is verified on a real card (see "Verified so far"); the others come from vendor documentation. `auto` stops when it finds more than one module (for example Bit4id and OpenSC both installed): pass the path then. **If you had to pass the path because `auto` found nothing or the wrong library, record the real location so the known list can be fixed.**
+- The PIN is asked through the hidden prompt. On the qualified signature credential the PIN is asked **twice**: once to log in, then once more to authorise the signature (the key is always-authenticate). Enter the same PIN both times; the second prompt is not a retry after a wrong PIN. A wrong PIN counts against the card's retry counter: after one failure, stop and check the reader and card rather than retrying. Never script the PIN.
 
 Repeat for the other credential (`-o $T2/doc-auth.p7m`) and with `--detached` (`doc.txt.p7s`) if desired. Note which credential signed each file.
 
@@ -108,6 +108,12 @@ From ticket 13/14 (not verifiable without hardware):
 
 - RSA PKCS#1 v1.5 only (CKM_RSA_PKCS). ECDSA-only cards fail with a clear error; implementing CKM_ECDSA is the fix.
 - The certificate must be readable without login. If listing shows no credentials with a card inserted, middleware may require login first.
-- Keys flagged always-authenticate (re-login per signature) are not handled.
 - The signature has no chain embedded; validation needs the issuing CA as anchor (above). Embedding the chain is a later feature.
-- Known middleware paths are unverified; fix `knownCnsMiddleware` in `packages/ades_pkcs11/lib/src/discovery.dart` with what you find.
+- Known middleware paths other than Bit4id on macOS are unverified; fix `knownCnsMiddleware` in `packages/ades_pkcs11/lib/src/discovery.dart` with what you find.
+- OpenSC may see the token but expose no credentials (seen with OpenSC 0.27.1 on a CNS in a Bit4id keyfour Lite). Use the vendor middleware.
+
+## Verified so far
+
+| Date | OS | Middleware | Reader / token | Result |
+|---|---|---|---|---|
+| 2026-12-07 | macOS (Apple silicon) | Bit4id universal middleware 1.4, `/Library/bit4id/pkcs11/libbit4xpki.dylib` | Bit4id keyfour Lite, token model "SecID P71 CNS" | Discovery finds the library; both credentials listed without login (authentication: digitalSignature + keyEncipherment; signature: nonRepudiation, always-authenticate). CAdES-B-B signed with the signature credential, RSA with SHA-256. Our validator: TOTAL-PASSED with the issuing CA as anchor and `--ignore-revocation`. DSS not run yet. |

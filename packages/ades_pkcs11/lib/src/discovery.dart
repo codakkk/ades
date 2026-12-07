@@ -46,9 +46,11 @@ const _linuxDirs = [
 const _winDir = r'C:\Windows\System32';
 
 /// Known middleware locations for Italian CNS (and generic) smart cards, in
-/// the order they are tried. The list is a best-effort catalogue (see
-/// `docs`/notes): vendors change install paths between versions, so callers
-/// can pass their own candidates to [discoverPkcs11Modules].
+/// the order they are tried. Verified on real hardware: Bit4id universal
+/// middleware 1.4 on macOS (`/Library/bit4id/pkcs11/libbit4xpki.dylib`, with
+/// `libbit4ipki` symlinks). The other entries are a best-effort catalogue from
+/// vendor documentation: vendors change install paths between versions, so
+/// callers can pass their own candidates to [discoverPkcs11Modules].
 List<MiddlewareCandidate> knownCnsMiddleware(CnsOs os) {
   // (product, windows dll, unix base name)
   const products = <(String, String, String)>[
@@ -75,6 +77,10 @@ List<MiddlewareCandidate> knownCnsMiddleware(CnsOs os) {
       ];
     case CnsOs.macos:
       return [
+        const MiddlewareCandidate(
+          name: 'Bit4id',
+          path: '/Library/bit4id/pkcs11/libbit4xpki.dylib',
+        ),
         const MiddlewareCandidate(
           name: 'Bit4id',
           path: '/Library/bit4id/pkcs11/libbit4ipki.dylib',
