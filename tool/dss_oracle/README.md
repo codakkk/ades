@@ -16,9 +16,13 @@ The container runs with `--network none`: no AIA, no CRL/OCSP, no trusted lists.
 
 Policies (files baked into the image from the pinned DSS jar): `default` is DSS's own `constraint.xml`; `no-revocation` is the same with `RevocationDataAvailable` and `AcceptableRevocationDataFound` set to IGNORE. It maps to our `ValidationPolicy(revocationDataAvailable: ConstraintLevel.ignore)` and is the only way to see TOTAL-PASSED offline. Each case is run under both: `<fixture>.dss.json` and `<fixture>.dss-norev.json`.
 
+Per-case `validationTime` (optional) overrides the manifest's: the B-T fixtures need a time after their timestamp's genTime. `level`, `bestSignatureTime` and `timestamps` are compared when the golden has them (`onlyFactsStatedBy`), so a backend that predates them is not reported as different.
+
 ## Regenerating our own signed fixtures
 
 `dart run packages/ades_soft/tool/generate_signed_fixtures.dart` writes `fixtures/tier1/signatures/ours/` (enveloping and detached, RSA and ECDSA P-256, tier-1 keys, fixed signing time, byte-stable). Then rerun the harness. Changing tier-1 fixtures requires regenerating the goldens too.
+
+The CAdES-B-T fixtures (`signatures/ours/rsa2048-qsign-bt*.p7m`, `sources/rsa2048-bt*`) come from `dart run packages/ades_soft/tool/generate_bt_fixtures.dart`: our signer, an OpenSSL TSA. The TSA's genTime is the generation time, so regenerating them moves the best-signature-time: update the literal in `packages/ades/test/validate_bt_test.dart` and rerun the harness.
 
 ## JSON format (one file per case)
 
@@ -33,6 +37,9 @@ Policies (files baked into the image from the pinned DSS jar): `default` is DSS'
     "indication": "TOTAL-PASSED" | "TOTAL-FAILED" | "INDETERMINATE",   // ETSI spelling (hyphens)
     "subIndication": "HASH_FAILURE" | ... | null,
     "signingTime": "2026-06-01T12:00:00Z" | null,                      // whole seconds, UTC
+    "level": "B-B" | "B-T" | ...,                                  // DSS signature format found (structural), as baseline level
+    "bestSignatureTime": "2026-12-07T16:42:58Z",                    // earliest valid signature timestamp, else the validation time
+    "timestamps": [{"indication": "PASSED|FAILED|INDETERMINATE", "subIndication": ... | null, "producedAt": "...Z"}],
     "scope": [{"kind": "FULL", "name": "Full document"}],              // name is DSS-only
     "blocks": {                                                        // a block that did not run is absent
       "FC|ISC|VCI|XCV|CV|SAV": {"indication": "PASSED|FAILED|INDETERMINATE", "subIndication": ... | null,

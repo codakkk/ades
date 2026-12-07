@@ -447,6 +447,38 @@
       "anchor": "pki/rsa2048/root.der",
       "golden": "signatures/ours/softhsm-rsa2048-qsign.p7s.dss-norev.json",
       "policy": "no-revocation"
+    },
+    {
+      "id": "ours-rsa2048-qsign-bt-p7m",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-bt-p7m-norev",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-norev.json",
+      "policy": "no-revocation",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-bt-forged-p7m",
+      "signature": "signatures/ours/rsa2048-qsign-bt-forged.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt-forged.p7m.dss.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-bt-forged-p7m-norev",
+      "signature": "signatures/ours/rsa2048-qsign-bt-forged.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt-forged.p7m.dss-norev.json",
+      "policy": "no-revocation",
+      "validationTime": "2027-06-01T00:00:00Z"
     }
   ]
 }

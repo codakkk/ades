@@ -29,8 +29,12 @@ typedef OracleCase = Map<String, Object?>;
 /// `path -> (ours, dss)`. Empty when they agree.
 Future<Map<String, (Object?, Object?)>> diffCase(
   OracleCase c,
-  String validationTime,
+  String defaultValidationTime,
 ) async {
+  // A case may pick its own time (a fixture whose timestamp is newer than
+  // the default one).
+  final validationTime =
+      (c['validationTime'] as String?) ?? defaultValidationTime;
   final golden =
       readFixtureJson(c['golden']! as String)! as Map<String, Object?>;
   if (golden.containsKey('error')) {
@@ -51,12 +55,16 @@ Future<Map<String, (Object?, Object?)>> diffCase(
       _ => const ValidationPolicy(),
     },
   );
+  final dssProjected = projectForComparison(golden);
   final ours = flattenReport(
-    projectForComparison(
-      normalizeReport(report, validationTime: validationTime),
+    onlyFactsStatedBy(
+      projectForComparison(
+        normalizeReport(report, validationTime: validationTime),
+      ),
+      dssProjected,
     ),
   );
-  final dss = flattenReport(projectForComparison(golden));
+  final dss = flattenReport(dssProjected);
   return {
     for (final p in {...ours.keys, ...dss.keys})
       if (ours[p] != dss[p]) p: (ours[p], dss[p]),

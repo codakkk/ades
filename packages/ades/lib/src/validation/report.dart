@@ -100,10 +100,12 @@ final class SignatureDetailedReport {
   final List<TimestampDetailedReport> timestamps;
 
   /// The earliest genTime among the valid signature timestamps (GLOSSARY:
-  /// best-signature-time); null when there is none.
+  /// best-signature-time); the validation time when there is none, because
+  /// the present is the only other proof of existence.
   final DateTime? bestSignatureTime;
 
-  /// The id of the timestamp that provided [bestSignatureTime].
+  /// The id of the timestamp that provided [bestSignatureTime]; null when it
+  /// is the validation time.
   final String? bestSignatureTimeSource;
 
   /// Blocks in execution order. A block that did not run (because an
@@ -200,7 +202,8 @@ final class SimpleSignatureReport {
   final SignatureLevel level;
 
   /// The earliest time the signature is proven to have existed (GLOSSARY:
-  /// best-signature-time); null when no valid timestamp proves one.
+  /// best-signature-time): the earliest valid signature timestamp, else the
+  /// validation time.
   final DateTime? bestSignatureTime;
 
   /// The signature timestamps and their outcomes, valid or not.

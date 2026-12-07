@@ -12,7 +12,11 @@ export 'src/sources/sources.dart';
 export 'src/validation/diagnostic_data.dart';
 export 'src/validation/indication.dart';
 export 'src/validation/normalized_report.dart'
-    show flattenReport, normalizeReport, projectForComparison;
+    show
+        flattenReport,
+        normalizeReport,
+        onlyFactsStatedBy,
+        projectForComparison;
 export 'src/validation/policy.dart';
 export 'src/validation/report.dart';
 export 'src/validation/validator.dart';

@@ -171,7 +171,7 @@ Future<int> runOracle(
     return ExitCode.unavailable;
   }
 
-  final a = flattenReport(ours);
+  final a = flattenReport(onlyFactsStatedBy(ours, dss));
   final b = flattenReport(dss);
   final paths = <String>{...a.keys, ...b.keys}.toList()..sort(_comparePaths);
   final diffs = [

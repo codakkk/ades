@@ -65,7 +65,7 @@ Future<void> main(List<String> args) async {
           c['signature'],
           c['content'] ?? '-',
           c['anchor'],
-          time,
+          c['validationTime'] ?? time,
           '-',
           c['policy'] ?? 'default',
         ].join('\t'),

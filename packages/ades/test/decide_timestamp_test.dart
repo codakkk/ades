@@ -130,7 +130,7 @@ void main() {
           .map((m) => m.code),
       contains(MessageCode.tsaMissingTimeStampingUsage),
     );
-    expect(r.simple.signatures.single.bestSignatureTime, isNull);
+    expect(r.simple.signatures.single.bestSignatureTime, _now);
     expect(r.simple.signatures.single.level, SignatureLevel.b);
   });
 
@@ -153,7 +153,7 @@ void main() {
     final t = r.detailed.signatures.single.timestamps.single;
     expect(t.indication, Indication.totalFailed);
     expect(t.subIndication, SubIndication.hashFailure);
-    expect(r.simple.signatures.single.bestSignatureTime, isNull);
+    expect(r.simple.signatures.single.bestSignatureTime, _now);
   });
 
   test('a token that could not be read is a format failure', () {

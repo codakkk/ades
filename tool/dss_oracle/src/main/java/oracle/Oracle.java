@@ -10,6 +10,8 @@ import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.FileDocument;
 import eu.europa.esig.dss.simplereport.SimpleReport;
 import eu.europa.esig.dss.simplereport.jaxb.XmlSignatureScope;
+import eu.europa.esig.dss.simplereport.jaxb.XmlTimestamp;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CertificateVerifier;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -101,6 +103,19 @@ public final class Oracle {
       sb.append("      \"subIndication\": ").append(q(name(sr.getSubIndication(sid)))).append(",\n");
       Date st = sr.getSigningTime(sid);
       sb.append("      \"signingTime\": ").append(st == null ? "null" : q(Instant.ofEpochMilli(st.getTime()).toString())).append(",\n");
+      Date bst = sr.getBestSignatureTime(sid);
+      sb.append("      \"bestSignatureTime\": ").append(bst == null ? "null" : q(Instant.ofEpochMilli(bst.getTime()).toString())).append(",\n");
+      sb.append("      \"level\": ").append(q(level(sr.getSignatureFormat(sid)))).append(",\n");
+      sb.append("      \"timestamps\": [");
+      List<XmlTimestamp> tss = sr.getSignatureTimestamps(sid);
+      for (int k = 0; tss != null && k < tss.size(); k++) {
+        XmlTimestamp ts = tss.get(k);
+        Date pt = ts.getProductionTime();
+        sb.append(k == 0 ? "" : ", ").append("{\"indication\": ").append(q(indication(ts.getIndication())))
+            .append(", \"subIndication\": ").append(q(name(ts.getSubIndication())))
+            .append(", \"producedAt\": ").append(pt == null ? "null" : q(Instant.ofEpochMilli(pt.getTime()).toString())).append("}");
+      }
+      sb.append("],\n");
       sb.append("      \"scope\": [");
       List<XmlSignatureScope> scopes = sr.getSignatureScopes(sid);
       for (int k = 0; scopes != null && k < scopes.size(); k++) {
@@ -165,6 +180,18 @@ public final class Oracle {
     }
     sb.append("}");
     out.add(sb.toString());
+  }
+
+  /** DSS signature formats as the baseline level names of EN 319 1x2 (B-B, B-T, ...); others by DSS name. */
+  static String level(SignatureLevel l) {
+    if (l == null) return null;
+    return switch (l.name()) {
+      case "CAdES_BASELINE_B", "XAdES_BASELINE_B", "PAdES_BASELINE_B", "JAdES_BASELINE_B" -> "B-B";
+      case "CAdES_BASELINE_T", "XAdES_BASELINE_T", "PAdES_BASELINE_T", "JAdES_BASELINE_T" -> "B-T";
+      case "CAdES_BASELINE_LT", "XAdES_BASELINE_LT", "PAdES_BASELINE_LT", "JAdES_BASELINE_LT" -> "B-LT";
+      case "CAdES_BASELINE_LTA", "XAdES_BASELINE_LTA", "PAdES_BASELINE_LTA", "JAdES_BASELINE_LTA" -> "B-LTA";
+      default -> l.name();
+    };
   }
 
   static String name(Enum<?> e) { return e == null ? null : e.name(); }

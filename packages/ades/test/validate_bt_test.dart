@@ -59,7 +59,7 @@ void main() {
   );
 
   test(
-    'a signature without a timestamp is B-B with no best-signature-time',
+    'a signature without a timestamp is B-B, proven to exist only now',
     () async {
       final report = await _validator().validate(
         tier1('signatures/ours/rsa2048-qsign.p7m'),
@@ -68,7 +68,7 @@ void main() {
       );
       final s = report.simple.signatures.single;
       expect(s.level, SignatureLevel.b);
-      expect(s.bestSignatureTime, isNull);
+      expect(s.bestSignatureTime, _validationTime);
       expect(s.timestamps, isEmpty);
     },
   );
@@ -83,7 +83,7 @@ void main() {
       );
       final s = report.simple.signatures.single;
       expect(s.level, SignatureLevel.b);
-      expect(s.bestSignatureTime, isNull);
+      expect(s.bestSignatureTime, _validationTime);
       final t = s.timestamps.single;
       expect(t.indication, Indication.totalFailed);
       expect(t.subIndication, SubIndication.sigCryptoFailure);
@@ -110,7 +110,7 @@ void main() {
             validationTime: _validationTime,
           );
       final s = report.simple.signatures.single;
-      expect(s.bestSignatureTime, isNull);
+      expect(s.bestSignatureTime, _validationTime);
       expect(s.level, SignatureLevel.b);
       expect(s.timestamps.single.indication, Indication.indeterminate);
       expect(
@@ -129,7 +129,7 @@ void main() {
       );
       final s = report.simple.signatures.single;
       expect(s.timestamps.single.indication, Indication.indeterminate);
-      expect(s.bestSignatureTime, isNull);
+      expect(s.bestSignatureTime, _validationTime);
     },
   );
 

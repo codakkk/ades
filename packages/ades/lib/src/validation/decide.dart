@@ -67,9 +67,9 @@ ValidationReport decideReport(
         scope: [if (s.scope != null) s.scope!],
         signedBy: signedBy,
         signingTime: s.signingTime,
-        level: d.bestSignatureTime == null
-            ? SignatureLevel.b
-            : SignatureLevel.t,
+        level: d.timestamps.any((t) => t.indication == Indication.totalPassed)
+            ? SignatureLevel.t
+            : SignatureLevel.b,
         bestSignatureTime: d.bestSignatureTime,
         timestamps: [
           for (final t in d.timestamps)
@@ -109,7 +109,9 @@ SignatureDetailedReport _decideSignature(
     indication: i,
     subIndication: sub,
     timestamps: timestamps,
-    bestSignatureTime: bestSignatureTime,
+    // Without a valid timestamp the only proof of existence is the present
+    // (EN 319 102-1 5.6.2.4: the current time is a POE), as DSS reports it.
+    bestSignatureTime: bestSignatureTime ?? time,
     bestSignatureTimeSource: bestSignatureTimeSource,
   );
 
@@ -141,7 +143,10 @@ SignatureDetailedReport _decideSignature(
   ];
   TimestampDetailedReport? best;
   for (final t in timestamps) {
-    if (t.indication != Indication.totalPassed) continue;
+    // A timestamp from after the validation time proves nothing yet.
+    if (t.indication != Indication.totalPassed || t.genTime!.isAfter(time)) {
+      continue;
+    }
     if (best == null || t.genTime!.isBefore(best.genTime!)) best = t;
   }
   final bestTime = best?.genTime;

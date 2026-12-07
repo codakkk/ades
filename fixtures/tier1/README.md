@@ -86,3 +86,7 @@ OpenSSL cannot set OCSP or timestamp times, so tests read `producedAt`/`genTime`
 ## DSS oracle goldens
 
 Signed by our code (ticket 08/10) with tier-1 keys: `signatures/ours/` (`tool`: `dart run packages/ades_soft/tool/generate_signed_fixtures.dart`). DSS goldens: `*.dss.json`, `*.dss-norev.json` next to each fixture (including `signatures/ber/`); manifest `oracle-cases.json`; `known-divergences.json`. See `tool/dss_oracle/README.md`.
+
+## CAdES-B-T and timestamps (M2, ticket 07)
+
+`signatures/ours/rsa2048-qsign-bt.p7m` is our enveloping RSA-2048 signature (signing time 2026-06-01T12:00:00Z) with an RFC 3161 signature timestamp; `rsa2048-qsign-bt-forged.p7m` is the same with the last bit of the TSA's signature flipped. Made by `packages/ades_soft/tool/generate_bt_fixtures.dart`: our code builds the request (fixed nonce) and embeds the token, OpenSSL is the TSA (`openssl ts -reply`, ADR-0010). `sources/rsa2048-bt.tsq` / `.tsr` are that request and response; `sources/rsa2048-bt-noeku.tsr` is a token from `pki/rsa2048/tsa-noeku` (a TSA certificate without id-kp-timeStamping, made with `openssl cms` because `openssl ts` refuses such a certificate). The TSA's genTime is the generation time (OpenSSL cannot fix it). DSS goldens use `validationTime` 2027-06-01 (per case in `oracle-cases.json`).

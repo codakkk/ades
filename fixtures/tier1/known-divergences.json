@@ -41,6 +41,27 @@
       "ours": "CHAIN_CONSTRAINTS_FAILURE",
       "dss": null,
       "reason": "Deliberate (user story 27): a signing certificate whose keyUsage has neither digitalSignature nor nonRepudiation is refused with CHAIN_CONSTRAINTS_FAILURE. DSS 6.5.1 only warns about a missing nonRepudiation (SigningCertificate/KeyUsage Level=WARN); with revocation ignored it returns TOTAL-PASSED, under the default policy its missing-revocation failure comes first."
+    },
+    {
+      "case": "ours-rsa2048-qsign-bt-p7m",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved. With the default policy and no revocation data the TSA certificate is INDETERMINATE (CERTIFICATE_CHAIN_GENERAL_FAILURE in both), so the timestamp is no proof of existence and the level is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present). With revocation ignored (the -norev case) both say B-T."
+    },
+    {
+      "case": "ours-rsa2048-qsign-bt-forged-p7m",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA signature is forged, TIMESTAMP SIG_CRYPTO_FAILURE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. The indications, best-signature-time (the validation time, no valid POE) and the timestamp outcome agree."
+    },
+    {
+      "case": "ours-rsa2048-qsign-bt-forged-p7m-norev",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA signature is forged, TIMESTAMP SIG_CRYPTO_FAILURE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. The indications, best-signature-time (the validation time, no valid POE) and the timestamp outcome agree."
     }
   ]
 }
