@@ -354,6 +354,7 @@ const _$MessageCodeEnumMap = {
   MessageCode.revocationNotAcceptable: 'revocationNotAcceptable',
   MessageCode.revocationNotFresh: 'revocationNotFresh',
   MessageCode.certificateRevoked: 'certificateRevoked',
+  MessageCode.timestampDelayExceeded: 'timestampDelayExceeded',
   MessageCode.revocationDataUsed: 'revocationDataUsed',
   MessageCode.revocationDataRejected: 'revocationDataRejected',
   MessageCode.issuerSerialMismatch: 'issuerSerialMismatch',

@@ -7,7 +7,7 @@ import 'package:test/test.dart';
 import 'support/dss_default_levels.dart';
 
 /// The time values of the policy: not levels, so not in the DSS level table.
-const _timeValues = {'maxFreshness', 'clockSkew'};
+const _timeValues = {'maxFreshness', 'clockSkew', 'maxTimestampDelay'};
 
 void main() {
   group('defaults pinned to DSS', () {
@@ -79,6 +79,21 @@ void main() {
       expect(rejected('{"clockSkew":-1}').key, 'clockSkew');
       expect(rejected('{"maxFreshness":"1d"}').key, 'maxFreshness');
       expect(rejected('{"maxFreshness":1.5}').key, 'maxFreshness');
+    });
+
+    test('timestamp delay round-trips; a typo is rejected precisely', () {
+      final p = ValidationPolicy.fromJsonString(
+        '{"timestampDelay":"fail","maxTimestampDelay":3600}',
+      );
+      expect(p.timestampDelay, ConstraintLevel.fail);
+      expect(p.maxTimestampDelay, const Duration(hours: 1));
+      expect(
+        ValidationPolicy.fromJsonString(p.toJsonString()).maxTimestampDelay,
+        const Duration(hours: 1),
+      );
+      expect(rejected('{"notRevoked":"nope"}').key, 'notRevoked');
+      expect(rejected('{"notRevokd":"fail"}').message, contains('notRevokd'));
+      expect(rejected('{"maxTimestampDelay":-5}').key, 'maxTimestampDelay');
     });
 
     test('unknown level names the key and the allowed values', () {

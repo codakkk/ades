@@ -29,6 +29,12 @@ ValidationPolicy _$ValidationPolicyFromJson(Map<String, dynamic> json) =>
           'caCertificateKeyUsage',
           'cryptographic',
           'algorithmExpiration',
+          'notRevoked',
+          'revocationIssuerNotExpired',
+          'revocationTimeAgainstBestSignatureTime',
+          'bestSignatureTimeBeforeExpiration',
+          'timestampDelay',
+          'maxTimestampDelay',
           'maxFreshness',
           'clockSkew',
         ],
@@ -142,6 +148,41 @@ ValidationPolicy _$ValidationPolicyFromJson(Map<String, dynamic> json) =>
               $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
               ConstraintLevel.fail,
         ),
+        notRevoked: $checkedConvert(
+          'notRevoked',
+          (v) =>
+              $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
+              ConstraintLevel.fail,
+        ),
+        revocationIssuerNotExpired: $checkedConvert(
+          'revocationIssuerNotExpired',
+          (v) =>
+              $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
+              ConstraintLevel.fail,
+        ),
+        revocationTimeAgainstBestSignatureTime: $checkedConvert(
+          'revocationTimeAgainstBestSignatureTime',
+          (v) =>
+              $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
+              ConstraintLevel.fail,
+        ),
+        bestSignatureTimeBeforeExpiration: $checkedConvert(
+          'bestSignatureTimeBeforeExpiration',
+          (v) =>
+              $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
+              ConstraintLevel.fail,
+        ),
+        timestampDelay: $checkedConvert(
+          'timestampDelay',
+          (v) =>
+              $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
+              ConstraintLevel.ignore,
+        ),
+        maxTimestampDelay: $checkedConvert(
+          'maxTimestampDelay',
+          (v) =>
+              v == null ? Duration.zero : const SecondsConverter().fromJson(v),
+        ),
         maxFreshness: $checkedConvert(
           'maxFreshness',
           (v) => const NullableSecondsConverter().fromJson(v),
@@ -187,6 +228,18 @@ Map<String, dynamic> _$ValidationPolicyToJson(
   'cryptographic': _$ConstraintLevelEnumMap[instance.cryptographic]!,
   'algorithmExpiration':
       _$ConstraintLevelEnumMap[instance.algorithmExpiration]!,
+  'notRevoked': _$ConstraintLevelEnumMap[instance.notRevoked]!,
+  'revocationIssuerNotExpired':
+      _$ConstraintLevelEnumMap[instance.revocationIssuerNotExpired]!,
+  'revocationTimeAgainstBestSignatureTime':
+      _$ConstraintLevelEnumMap[instance
+          .revocationTimeAgainstBestSignatureTime]!,
+  'bestSignatureTimeBeforeExpiration':
+      _$ConstraintLevelEnumMap[instance.bestSignatureTimeBeforeExpiration]!,
+  'timestampDelay': _$ConstraintLevelEnumMap[instance.timestampDelay]!,
+  'maxTimestampDelay': const SecondsConverter().toJson(
+    instance.maxTimestampDelay,
+  ),
   'maxFreshness': const NullableSecondsConverter().toJson(
     instance.maxFreshness,
   ),

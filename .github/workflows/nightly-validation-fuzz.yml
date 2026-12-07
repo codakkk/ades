@@ -21,7 +21,7 @@ jobs:
         with:
           sdk: stable
       - run: dart pub get
-      # Mutates the tier-1 corpus through Validator.validate / validateStream.
+      # Mutates the tier-1 corpus, timestamp tokens, OCSP responses and CRLs through Validator.validate / validateStream.
       # Invariants: nothing throws, <=5 s and <=512 MiB per input.
       # Findings are uploaded; commit them under fixtures/fuzz/regressions
       # (after fixing the bug) so test/fuzz_regression_test.dart replays them.
