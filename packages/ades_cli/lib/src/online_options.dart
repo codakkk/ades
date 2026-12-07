@@ -108,6 +108,12 @@ Future<TimestampSource?> tsaFromArgs(ArgResults r, CliEnvironment env) async {
   final user = r['tsa-user'] as String?;
   String? password;
   if (user != null) {
+    if (uri.scheme == 'http') {
+      env.err.writeln(
+        'Warning: the TSA credentials are sent over plain http and can be '
+        'read on the network; use an https URL.',
+      );
+    }
     final file = r['tsa-password-file'] as String?;
     if (file != null) {
       final lines = _lines(file, 'TSA password file');

@@ -188,6 +188,49 @@ void main() {
       expect('${s.out}${s.err}', isNot(contains('tsa-secret')));
     });
 
+    test(
+      'basic auth over plain http warns on stderr, without the secret',
+      () async {
+        final s = await ades(
+          sign('${tmp.path}/warn.p7m', [
+            '--level',
+            'B-T',
+            '--tsa',
+            '$base/tsa',
+            '--tsa-user',
+            'bob',
+          ]),
+        );
+        expect(s.code, ExitCode.ok, reason: s.err);
+        expect(s.err, contains('plain http'));
+        expect(s.err, isNot(contains('tsa-secret')));
+      },
+    );
+
+    test('no warning without credentials, nor over https', () async {
+      final plain = await ades(
+        sign('${tmp.path}/nowarn.p7m', [
+          '--level',
+          'B-T',
+          '--tsa',
+          '$base/tsa',
+        ]),
+      );
+      expect(plain.err, isNot(contains('plain http')));
+      // Nothing listens on this port: the run fails, after parsing options.
+      final tls = await ades(
+        sign('${tmp.path}/tls.p7m', [
+          '--level',
+          'B-T',
+          '--tsa',
+          'https://127.0.0.1:1/tsa',
+          '--tsa-user',
+          'bob',
+        ]),
+      );
+      expect(tls.err, isNot(contains('plain http')));
+    });
+
     test('the TSA password may come from the environment', () async {
       final out = '${tmp.path}/env.p7m';
       final s = await ades(
