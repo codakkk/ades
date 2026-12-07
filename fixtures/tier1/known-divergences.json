@@ -118,6 +118,160 @@
       "ours": "CERTIFICATE_CHAIN_GENERAL_FAILURE",
       "dss": null,
       "reason": "Known gap (ticket 09): a CRL that names a distribution point (a partition of the issuer's revocations) is refused as unsupported, because matching it against the certificate's CRL distribution points is not implemented (no fixture certificate has that extension yet). DSS 6.5.1 accepts this one although the certificate has no CRL distribution point. Refusing is the safe side: it never turns a revoked certificate into a good one."
+    },
+    {
+      "case": "past-bt-tsa-revoked-later",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA certificate is revoked, TIMESTAMP INDETERMINATE / REVOKED_NO_POE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. Indications and best-signature-time agree."
+    },
+    {
+      "case": "past-bt-tsa-revoked-before",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA certificate is revoked, TIMESTAMP INDETERMINATE / REVOKED_NO_POE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. Indications and best-signature-time agree."
+    },
+    {
+      "case": "past-short-tsa-revoked-later",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA certificate is revoked, TIMESTAMP INDETERMINATE / REVOKED_NO_POE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. Indications and best-signature-time agree."
+    },
+    {
+      "case": "past-short-no-revocation-data",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved. With the default policy and no revocation data the TSA certificate is INDETERMINATE (CERTIFICATE_CHAIN_GENERAL_FAILURE in both), so the timestamp is no proof of existence and the level is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T)."
+    },
+    {
+      "case": "past-bt-leaf-revoked-later",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-bt-leaf-revoked-later",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": null,
+      "dss": "REVOKED_NO_POE",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-short-revoked-later",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-short-revoked-later",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": null,
+      "dss": "REVOKED_NO_POE",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-short-good",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-short-good",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": null,
+      "dss": "OUT_OF_BOUNDS_NOT_REVOKED",
+      "reason": "Deliberate (ADR-0007): when the certificates only fail at the validation time (expired or revoked after the best-signature-time), past certificate validation (EN 319 102-1 5.6.2.4) re-runs the certificate validation at the best-signature-time and our XCV block is that run, which passes, so the report reads as one coherent account of the TOTAL-PASSED verdict. DSS 6.5.1 keeps the validation-time XCV block (INDETERMINATE) next to the final TOTAL-PASSED; the final indication, sub-indication and best-signature-time agree."
+    },
+    {
+      "case": "past-short-leaf-before-timestamp",
+      "path": "signatures[0].indication",
+      "ours": "INDETERMINATE",
+      "dss": "TOTAL-PASSED",
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-leaf-before-timestamp",
+      "path": "signatures[0].subIndication",
+      "ours": "TRY_LATER",
+      "dss": null,
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-leaf-before-timestamp",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": "TRY_LATER",
+      "dss": "OUT_OF_BOUNDS_NOT_REVOKED",
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-intermediate-before-timestamp",
+      "path": "signatures[0].indication",
+      "ours": "INDETERMINATE",
+      "dss": "TOTAL-PASSED",
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-intermediate-before-timestamp",
+      "path": "signatures[0].subIndication",
+      "ours": "TRY_LATER",
+      "dss": null,
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-intermediate-before-timestamp",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": "TRY_LATER",
+      "dss": "OUT_OF_BOUNDS_NOT_REVOKED",
+      "reason": "Deliberate (stricter than DSS): with no maxFreshness policy, a signature judged at its best-signature-time needs revocation data issued at or after that time (EN 319 102-1 5.6.2.4: data from before it says nothing about the certificate's status at it), else INDETERMINATE / TRY_LATER. DSS 6.5.1 under its default policy (RevocationFreshness Level=IGNORE) accepts data issued before the timestamp and reports TOTAL-PASSED."
+    },
+    {
+      "case": "past-short-too-old",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here INDETERMINATE / TRY_LATER in both: the revocation data of the TSA certificate is older than maxFreshness) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T)."
+    },
+    {
+      "case": "past-short-no-revocation-policy",
+      "path": "signatures[0].indication",
+      "ours": "TOTAL-PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
+    },
+    {
+      "case": "past-short-no-revocation-policy",
+      "path": "signatures[0].subIndication",
+      "ours": null,
+      "dss": "OUT_OF_BOUNDS_NO_POE",
+      "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
+    },
+    {
+      "case": "past-short-no-revocation-policy",
+      "path": "signatures[0].bestSignatureTime",
+      "ours": "2026-12-07T17:35:57Z",
+      "dss": "2027-06-01T00:00:00Z",
+      "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
+    },
+    {
+      "case": "past-short-no-revocation-policy",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
+    },
+    {
+      "case": "past-short-no-revocation-policy",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": null,
+      "dss": "OUT_OF_BOUNDS_NO_POE",
+      "reason": "Deliberate (policy says so): with revocation ignored by the policy, an expired signing certificate that a valid timestamp proves was valid when timestamped passes (TOTAL-PASSED, best-signature-time = the timestamp's genTime). DSS 6.5.1 with its no-revocation policy still wants revocation data for the past validation and gives INDETERMINATE / OUT_OF_BOUNDS_NO_POE with the validation time as best-signature-time, although it accepts the timestamp itself."
     }
   ]
 }

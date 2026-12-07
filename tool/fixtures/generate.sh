@@ -221,6 +221,13 @@ issue "$R" tsa-noeku "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048 (no t
 issue "$R" ocsp-responder "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048" 1022 $NB $NA ocsp intermediate
 issue "$R" ocsp-responder-checked "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048 (no nocheck)" 1024 $NB $NA ocsp-checked intermediate
 
+# Past validation (ticket 10): a signing certificate that expires on 2026-12-31, so a signature
+# timestamped on 2026-12-07 is expired at the 2027-06-01 validation time (see generate_past.sh).
+mkkey rsa "$R/leaf-qsign-short.key"
+issue "$R" leaf-qsign-short "$(person "(short validity)")" 1025 $NB 20261231235959Z qsign intermediate
+"$OPENSSL" pkcs12 -export -inkey "$R/leaf-qsign-short.key" -in "$R/leaf-qsign-short.pem" -certfile "$R/intermediate.pem" \
+  -name leaf-qsign-short -passout "pass:$P12_PASSWORD" -out "$R/leaf-qsign-short.p12"
+
 # --- content --------------------------------------------------------------------------
 mkdir -p "$F/content" "$F/signatures/positive" "$F/signatures/negative"
 printf 'ades tier-1 fixture content\n' >"$F/content/hello.txt"
@@ -266,5 +273,6 @@ FIXTURES_DIR="$F" "$here/generate_ber.sh"
 FIXTURES_DIR="$F" "$here/generate_sources.sh"
 FIXTURES_DIR="$F" "$here/generate_ocsp.sh"
 FIXTURES_DIR="$F" "$here/generate_crl.sh"
+FIXTURES_DIR="$F" "$here/generate_past.sh"
 
 echo "fixtures written to $F"

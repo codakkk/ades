@@ -928,6 +928,165 @@
         "sources/rsa2048-crl-scope-partition.crl",
         "sources/rsa2048-crl-root-good.crl"
       ]
+    },
+    {
+      "id": "past-bt-leaf-revoked-later",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-past-bt-leaf-revoked-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked-later.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-bt-leaf-revoked-before",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-past-bt-leaf-revoked-before.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked-before.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-bt-tsa-revoked-later",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-past-bt-tsa-revoked-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-revoked-later.der"
+      ]
+    },
+    {
+      "id": "past-bt-tsa-revoked-before",
+      "signature": "signatures/ours/rsa2048-qsign-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-bt.p7m.dss-past-bt-tsa-revoked-before.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-revoked-before.der"
+      ]
+    },
+    {
+      "id": "past-short-no-revocation-data",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-no-revocation-data.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "past-short-good",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-good.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-revoked-later",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-revoked-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-revoked-later.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-revoked-before",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-revoked-before.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-revoked-before.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-leaf-before-timestamp",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-leaf-before-timestamp.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-stale.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-intermediate-before-timestamp",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-intermediate-before-timestamp.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-good.der",
+        "sources/rsa2048-ocsp-intermediate-good.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-tsa-revoked-later",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-tsa-revoked-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-good.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-revoked-later.der"
+      ]
+    },
+    {
+      "id": "past-short-too-old",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-too-old.json",
+      "policy": "max-freshness-1d",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-short-good.der",
+        "sources/rsa2048-ocsp-intermediate-good-past.der",
+        "sources/rsa2048-ocsp-tsa-good-late.der"
+      ]
+    },
+    {
+      "id": "past-short-no-revocation-policy",
+      "signature": "signatures/ours/rsa2048-qsign-short-bt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-no-revocation-policy.json",
+      "policy": "no-revocation",
+      "validationTime": "2027-06-01T00:00:00Z"
     }
   ]
 }
