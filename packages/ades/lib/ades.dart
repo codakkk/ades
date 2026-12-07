@@ -8,6 +8,7 @@ export 'src/crypto/public_key.dart';
 export 'src/signing/cades.dart' show Cades, SignatureDraft, SignatureDraftKind;
 export 'src/signing/credential.dart';
 export 'src/signing/exceptions.dart';
+export 'src/sources/sources.dart';
 export 'src/validation/diagnostic_data.dart';
 export 'src/validation/indication.dart';
 export 'src/validation/normalized_report.dart'

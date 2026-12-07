@@ -110,6 +110,25 @@ types = SEQUENCE:qcTypes
 esign = OID:0.4.0.1862.1.6.1
 EOF
   ;;
+  # Time-stamping authority (ticket 06): id-kp-timeStamping, critical and the only EKU (RFC 3161 2.3).
+  tsa) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = critical,timeStamping
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
+  # Delegated OCSP responder (RFC 6960 4.2.2.2): id-kp-OCSPSigning plus id-pkix-ocsp-nocheck.
+  ocsp) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = OCSPSigning
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+1.3.6.1.5.5.7.48.1.5 = ASN1:NULL
+EOF
+  ;;
   # Negative: certificate that must not sign (encipherment only).
   noku) cat <<EOF
 basicConstraints = critical,CA:FALSE
@@ -174,6 +193,14 @@ issue "$R" leaf-under-leaf "$(person "(issued by a non-CA)")" 1012 $NB $NA qsign
 issue "$R" sub-ca "/C=IT/O=ADES Test Fixtures/CN=ADES Test Sub CA RSA-2048" 1013 $CA_NB $NA subca intermediate
 issue "$R" leaf-under-sub-ca "$(person "(path length violation)")" 1014 $NB $NA qsign-deep sub-ca
 
+# Source scenarios (ticket 06, see generate_sources.sh).
+#  leaf-revoked: qsign profile, revoked in the CRLs and OCSP responses.
+#  tsa, ocsp-responder: delegated by the intermediate.
+for n in leaf-revoked tsa ocsp-responder; do mkkey rsa "$R/$n.key"; done
+issue "$R" leaf-revoked "$(person "(revoked)")" 1020 $NB $NA qsign intermediate
+issue "$R" tsa "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048" 1021 $NB $NA tsa intermediate
+issue "$R" ocsp-responder "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048" 1022 $NB $NA ocsp intermediate
+
 # --- content --------------------------------------------------------------------------
 mkdir -p "$F/content" "$F/signatures/positive" "$F/signatures/negative"
 printf 'ades tier-1 fixture content\n' >"$F/content/hello.txt"
@@ -216,5 +243,6 @@ cat "$R/sub-ca.pem" "$R/intermediate.pem" >"$TMP/chain-subca.pem"
 cms_sign "$N/rsa2048-path-length-exceeded.p7m" enveloping "$R" leaf-under-sub-ca "$TMP/chain-subca.pem"
 
 FIXTURES_DIR="$F" "$here/generate_ber.sh"
+FIXTURES_DIR="$F" "$here/generate_sources.sh"
 
 echo "fixtures written to $F"

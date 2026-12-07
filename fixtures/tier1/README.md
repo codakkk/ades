@@ -55,6 +55,34 @@ Made by `tool/fixtures/generate_ber.sh` (also run at the end of `generate.sh`) w
 | `rsa2048-qsign-indef.p7m` | content `content/hello.txt`, one segment | same verdict as the DER `positive/rsa2048-qsign.p7m`, plus warnings (indefinite length, constructed OCTET STRING) |
 | `rsa2048-qsign-indef-chunked.p7m` | content `content/ber-chunked.txt` (20000 bytes), several segments | same, over the segmented content |
 
+## `sources/` and the time-related certificates (M2, ticket 06)
+
+Made by `tool/fixtures/generate_sources.sh` (also run at the end of `generate.sh`; run it standalone to add or refresh only these files, because a full `generate.sh` also churns the ECDSA and signingTime-dependent fixtures and so the DSS goldens). Checked by `tool/fixtures/verify.sh`. The core's `TimestampSource`, `RevocationSource` and `CertificateSource` interfaces are served in core tests by the in-memory fakes in `packages/ades/test/support/fake_sources.dart`, backed by these files (embedded via `generate_dart_constants.dart`).
+
+New certificates in `pki/rsa2048/` (all issued by the intermediate, valid 2024-01-01 to 2049-12-31):
+
+| Certificate | Profile |
+|---|---|
+| `tsa` | time-stamping authority: critical EKU `id-kp-timeStamping` (only EKU), keyUsage digitalSignature+nonRepudiation |
+| `ocsp-responder` | delegated OCSP responder: EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck` |
+| `leaf-revoked` | qsign profile, serial 1020; revoked on 2024-06-01 12:00:00Z, reason keyCompromise, in the CRL and OCSP fixtures below |
+
+Files in `sources/` (all for `pki/rsa2048`):
+
+| File | Scenario | Deterministic |
+|---|---|---|
+| `rsa2048-crl-good.crl` | empty CRL by the intermediate, thisUpdate 2024-07-01, nextUpdate 2049-12-31 | yes |
+| `rsa2048-crl-revoked.crl` | lists `leaf-revoked` (2024-06-01 12:00:00Z, keyCompromise); same dates | yes |
+| `rsa2048-crl-stale.crl` | same revocation, thisUpdate 2024-01-01, nextUpdate 2024-01-02 (long expired) | yes |
+| `rsa2048-crl-wrong-issuer.crl` | empty CRL signed by the unrelated `untrusted-rsa2048` intermediate | yes |
+| `rsa2048-ocsp-good.der` | `leaf-qsign` good, signed by the delegated `ocsp-responder` (certificate embedded), no nonce, nextUpdate about 100 years after generation | no: producedAt/thisUpdate = generation time |
+| `rsa2048-ocsp-revoked.der` | `leaf-revoked` revoked 2024-06-01 12:00:00Z, keyCompromise | no, as above |
+| `rsa2048-ocsp-stale.der` | `leaf-qsign` good, nextUpdate one minute after generation (stale for any later validation time) | no, as above |
+| `rsa2048-ocsp-wrong-responder.der` | `leaf-qsign` good, signed by `leaf-auth`, which is not an authorized responder | no, as above |
+| `rsa2048-hello.tsq` / `.tsr` | RFC 3161 request (SHA-256 of `content/hello.txt`, certReq, no nonce) and response from `tsa`, policy `1.3.6.1.4.1.99999.2.1`, serial 0x0100 | no: genTime = generation time; the request is deterministic |
+
+OpenSSL cannot set OCSP or timestamp times, so tests read `producedAt`/`genTime` from the files instead of assuming a date. Not yet produced (needed by later tickets): timestamp responses with a nonce, a TSA with the wrong key usage, AIA/CRL distribution point extensions.
+
 ## DSS oracle goldens
 
 Signed by our code (ticket 08/10) with tier-1 keys: `signatures/ours/` (`tool`: `dart run packages/ades_soft/tool/generate_signed_fixtures.dart`). DSS goldens: `*.dss.json`, `*.dss-norev.json` next to each fixture (including `signatures/ber/`); manifest `oracle-cases.json`; `known-divergences.json`. See `tool/dss_oracle/README.md`.
