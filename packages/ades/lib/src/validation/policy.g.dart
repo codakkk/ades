@@ -29,6 +29,8 @@ ValidationPolicy _$ValidationPolicyFromJson(Map<String, dynamic> json) =>
           'caCertificateKeyUsage',
           'cryptographic',
           'algorithmExpiration',
+          'maxFreshness',
+          'clockSkew',
         ],
       );
       final val = ValidationPolicy(
@@ -140,6 +142,15 @@ ValidationPolicy _$ValidationPolicyFromJson(Map<String, dynamic> json) =>
               $enumDecodeNullable(_$ConstraintLevelEnumMap, v) ??
               ConstraintLevel.fail,
         ),
+        maxFreshness: $checkedConvert(
+          'maxFreshness',
+          (v) => const NullableSecondsConverter().fromJson(v),
+        ),
+        clockSkew: $checkedConvert(
+          'clockSkew',
+          (v) =>
+              v == null ? Duration.zero : const SecondsConverter().fromJson(v),
+        ),
       );
       return val;
     });
@@ -176,6 +187,10 @@ Map<String, dynamic> _$ValidationPolicyToJson(
   'cryptographic': _$ConstraintLevelEnumMap[instance.cryptographic]!,
   'algorithmExpiration':
       _$ConstraintLevelEnumMap[instance.algorithmExpiration]!,
+  'maxFreshness': const NullableSecondsConverter().toJson(
+    instance.maxFreshness,
+  ),
+  'clockSkew': const SecondsConverter().toJson(instance.clockSkew),
 };
 
 const _$ConstraintLevelEnumMap = {

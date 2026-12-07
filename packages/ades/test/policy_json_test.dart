@@ -6,6 +6,9 @@ import 'package:test/test.dart';
 
 import 'support/dss_default_levels.dart';
 
+/// The time values of the policy: not levels, so not in the DSS level table.
+const _timeValues = {'maxFreshness', 'clockSkew'};
+
 void main() {
   group('defaults pinned to DSS', () {
     test('DSS release is 6.5.1', () {
@@ -14,10 +17,21 @@ void main() {
 
     test('every constraint has the level of DSS 6.5.1 constraint.xml', () {
       final json = const ValidationPolicy().toJson();
-      expect(json.keys.toSet(), dssDefaultLevels.keys.toSet());
+      expect(json.keys.toSet(), {...dssDefaultLevels.keys, ..._timeValues});
       dssDefaultLevels.forEach((name, expected) {
         expect(json[name], expected.$2, reason: '$name = ${expected.$1}');
       });
+    });
+
+    test('revocation freshness: DSS RevocationFreshness Level="IGNORE"', () {
+      const p = ValidationPolicy();
+      expect(p.maxFreshness, isNull);
+      expect(p.toJson()['maxFreshness'], isNull);
+    });
+
+    test('clock skew defaults to zero', () {
+      expect(const ValidationPolicy().clockSkew, Duration.zero);
+      expect(const ValidationPolicy().toJson()['clockSkew'], 0);
     });
   });
 
@@ -32,6 +46,17 @@ void main() {
       expect(jsonEncode(back.toJson()), jsonEncode(p.toJson()));
       expect(back.signatureIntact, ConstraintLevel.warn);
       expect(back.revocationDataAvailable, ConstraintLevel.ignore);
+    });
+
+    test('maxFreshness and clockSkew round-trip as whole seconds', () {
+      final p = ValidationPolicy.fromJsonString(
+        '{"maxFreshness":86400,"clockSkew":30}',
+      );
+      expect(p.maxFreshness, const Duration(days: 1));
+      expect(p.clockSkew, const Duration(seconds: 30));
+      final back = ValidationPolicy.fromJsonString(p.toJsonString());
+      expect(back.maxFreshness, const Duration(days: 1));
+      expect(back.clockSkew, const Duration(seconds: 30));
     });
 
     test('missing keys keep the DSS default', () {
@@ -49,6 +74,12 @@ void main() {
       }
       fail('accepted: $text');
     }
+
+    test('a negative or non-integer duration is rejected', () {
+      expect(rejected('{"clockSkew":-1}').key, 'clockSkew');
+      expect(rejected('{"maxFreshness":"1d"}').key, 'maxFreshness');
+      expect(rejected('{"maxFreshness":1.5}').key, 'maxFreshness');
+    });
 
     test('unknown level names the key and the allowed values', () {
       final e = rejected('{"signatureIntact":"maybe"}');
