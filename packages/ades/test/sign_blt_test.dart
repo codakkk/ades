@@ -144,6 +144,41 @@ void main() {
     );
   });
 
+  test('answers validation would reject are not embedded', () async {
+    // Right serial and fresh, but the signature does not verify.
+    await expectLater(
+      _blt(
+        revocation: ocspSource(
+          leaf: [forged('good-late')],
+          intermediate: ['intermediate-good-past'],
+          tsa: ['tsa-good-late'],
+        ),
+      ),
+      _fails(LongTermFailure.missingRevocation),
+    );
+    await expectLater(
+      _blt(
+        revocation: revocationSource(
+          leaf: [
+            RevocationData(RevocationKind.crl, forgedCrl('qsign-good-late')),
+          ],
+          intermediate: [ocsp('intermediate-good-past')],
+        ),
+      ),
+      _fails(LongTermFailure.missingRevocation),
+    );
+    // A CRL of another issuer.
+    await expectLater(
+      _blt(
+        revocation: revocationSource(
+          leaf: [crl('wrong-issuer')],
+          intermediate: [ocsp('intermediate-good-past')],
+        ),
+      ),
+      _fails(LongTermFailure.missingRevocation),
+    );
+  });
+
   test('a source that fails is a typed error', () async {
     await expectLater(
       _blt(revocation: _Failing()),

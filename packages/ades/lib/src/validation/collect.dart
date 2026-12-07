@@ -16,8 +16,10 @@ import '../timestamp/token.dart';
 import '../x509/certificate.dart';
 import '../x509/time.dart';
 import '../x509/trust_anchor.dart';
+import 'decide.dart' show unacceptableRevocation;
 import 'diagnostic_data.dart';
 import 'indication.dart';
+import 'policy.dart';
 import 'embedded_revocation.dart';
 import 'signer_checks.dart';
 import 'warning.dart';
@@ -562,6 +564,52 @@ Future<List<RevocationDiagnostic>> _collectRevocation(
     }
   }
   return out;
+}
+
+/// Reads [d], offered for [cert] (issued by [issuer]), and judges it as
+/// validation would (signature, scope, responder authorization). Returns the
+/// facts when [policy] accepts it as revocation data for [cert], else null.
+/// Never throws.
+Future<RevocationDiagnostic?> acceptableRevocation(
+  RevocationData d,
+  X509Certificate cert,
+  X509Certificate issuer,
+  ValidationPolicy policy,
+  CryptoProvider crypto,
+) async {
+  final certDiags = [
+    _certDiag('C-0', cert, const []),
+    _certDiag('C-1', issuer, const []),
+  ];
+  final r = d.kind == RevocationKind.ocsp
+      ? await _inspectOcsp(
+          'R-0',
+          d.der,
+          'C-0',
+          cert,
+          issuer,
+          certDiags,
+          const [],
+          crypto,
+          embedded: false,
+        )
+      : await _inspectCrl(
+          'R-0',
+          d.der,
+          'C-0',
+          cert,
+          issuer,
+          certDiags,
+          crypto,
+          embedded: false,
+        );
+  final data = DiagnosticData(
+    formatFailure: null,
+    certificates: certDiags,
+    signatures: const [],
+    revocations: [r],
+  );
+  return unacceptableRevocation(data, r, policy) == null ? r : null;
 }
 
 /// Reads one DER CRL fetched for [cert] (issued by [issuer]) and checks its

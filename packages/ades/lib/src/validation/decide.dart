@@ -880,7 +880,7 @@ RevocationDiagnostic? _checkRevocation(
   final rejected = <String>[];
   final acceptable = <RevocationDiagnostic>[];
   for (final r in candidates) {
-    final why = _unacceptable(data, r, p);
+    final why = unacceptableRevocation(data, r, p);
     if (why != null) {
       rejected.add('${r.id}: $why');
       b.note(
@@ -965,6 +965,8 @@ String _describe(RevocationDiagnostic r) =>
     '${r.embedded ? 'embedded' : 'from a source'}'
     '${r.thisUpdate == null ? '' : ', issued ${r.thisUpdate!.toIso8601String()}'})';
 
+/// Public inside the package so B-LT creation judges data as validation does.
+///
 /// Why [r] cannot be used as the revocation data of its certificate (null
 /// when it can): readable, a successful answer about this very certificate
 /// and issuer that is not "unknown", signed by an authorized responder whose
@@ -972,7 +974,7 @@ String _describe(RevocationDiagnostic r) =>
 /// responder without `id-pkix-ocsp-nocheck` must itself be shown not revoked
 /// by its issuer (4.2.2.2.1). Unlike DSS, a responder revoked before it
 /// produced the response is refused.
-String? _unacceptable(
+String? unacceptableRevocation(
   DiagnosticData data,
   RevocationDiagnostic r,
   ValidationPolicy p, {
@@ -1008,7 +1010,6 @@ String? _unacceptable(
     return 'the responder is neither the issuer nor a certificate it '
         'authorized for OCSP signing';
   }
-  final at = r.producedAt!;
   if (p.revocationIssuerNotExpired == ConstraintLevel.fail &&
       _signerExpired(responder, r, p)) {
     return 'the responder certificate was not valid when it signed';
@@ -1019,7 +1020,7 @@ String? _unacceptable(
       (x) =>
           x.certificateId == responderId &&
           x.responderIsIssuer &&
-          _unacceptable(data, x, p, nested: true) == null &&
+          unacceptableRevocation(data, x, p, nested: true) == null &&
           (x.status == OcspCertStatus.good ||
               x.revocationTime!.isAfter(r.producedAt!)),
     );

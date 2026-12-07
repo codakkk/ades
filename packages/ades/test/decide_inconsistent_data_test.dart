@@ -28,8 +28,8 @@ void main() {
     ).simple.signatures.single.indication;
   }
 
-  Map first(Map<String, dynamic> j, String key) =>
-      (j[key] as List).first as Map;
+  Map<String, dynamic> first(Map<String, dynamic> j, String key) =>
+      (j[key] as List).first as Map<String, dynamic>;
 
   test('a dangling signing certificate id', () {
     expect(

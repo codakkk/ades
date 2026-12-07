@@ -3,11 +3,12 @@ import 'dart:typed_data';
 import '../asn1/asn1.dart';
 import '../bytes.dart';
 import '../cms/signed_data.dart';
-import '../crl/crl.dart';
 import '../crypto/crypto_provider.dart';
 import '../ocsp/ocsp.dart';
 import '../sources/sources.dart';
+import '../validation/collect.dart' show acceptableRevocation;
 import '../validation/diagnostic_data.dart' show OcspCertStatus;
+import '../validation/policy.dart';
 import '../validation/signer_checks.dart' show issuedBy;
 import '../x509/certificate.dart';
 import 'exceptions.dart';
@@ -83,7 +84,7 @@ Future<LongTermMaterial> gatherLongTermMaterial({
           cause: e,
         );
       }
-      final pick = _fresh(offered, cert, genTime);
+      final pick = await _fresh(offered, cert, chain[i + 1], genTime, crypto);
       if (pick == null) {
         throw LongTermException(
           LongTermFailure.missingRevocation,
@@ -121,7 +122,7 @@ Future<LongTermMaterial> gatherLongTermMaterial({
           if (ocsps.isNotEmpty)
             Asn1Element.constructed(ocspVals, [
               Asn1Element.sequence([
-                for (final o in ocsps) decodeDer(_basicOf(o)),
+                for (final o in ocsps) decodeDer(unwrapBasicOcspResponse(o)),
               ]),
             ]),
         ]),
@@ -190,47 +191,32 @@ Future<List<X509Certificate>> _complete(
   );
 }
 
-/// The first answer, OCSP before CRL, that says [cert] is good and was
-/// issued after [genTime]. shortcut: an OCSP answer is matched on serial
-/// number only and no signature is checked; validation checks both against
-/// the issuer, and a wrong answer then reports the signature below B-LT.
-RevocationData? _fresh(
+/// The first answer, OCSP before CRL, that validation would accept as
+/// revocation data for [cert] (signature, issuer, scope: [acceptableRevocation]),
+/// that says it is good, and was issued after [genTime].
+Future<RevocationData?> _fresh(
   List<RevocationData> offered,
   X509Certificate cert,
+  X509Certificate issuer,
   DateTime genTime,
-) {
-  bool ok(RevocationData d) {
-    try {
-      if (d.kind == RevocationKind.ocsp) {
-        final basic = OcspResponse.parse(d.der).basic;
-        return basic != null &&
-            basic.responses.any(
-              (r) =>
-                  r.certId.serialNumber == cert.serialNumber &&
-                  r.status == OcspCertStatus.good &&
-                  r.thisUpdate.isAfter(genTime),
-            );
-      }
-      final crl = CertificateList.parse(d.der);
-      return bytesEqual(crl.issuerDer, cert.issuerDer) &&
-          !crl.isDelta &&
-          !crl.entries.containsKey(cert.serialNumber) &&
-          crl.thisUpdate.isAfter(genTime);
-    } on Object {
-      return false;
-    }
-  }
-
+  CryptoProvider crypto,
+) async {
   for (final kind in [RevocationKind.ocsp, RevocationKind.crl]) {
     for (final d in offered) {
-      if (d.kind == kind && ok(d)) return d;
+      if (d.kind != kind) continue;
+      final r = await acceptableRevocation(
+        d,
+        cert,
+        issuer,
+        const ValidationPolicy(),
+        crypto,
+      );
+      if (r != null &&
+          r.status == OcspCertStatus.good &&
+          r.thisUpdate!.isAfter(genTime)) {
+        return d;
+      }
     }
   }
   return null;
-}
-
-/// The `BasicOCSPResponse` inside a DER `OCSPResponse`.
-Uint8List _basicOf(Uint8List ocspResponse) {
-  final bytes = decodeDer(ocspResponse).children![1].children!.single;
-  return bytes.children![1].asOctetString;
 }

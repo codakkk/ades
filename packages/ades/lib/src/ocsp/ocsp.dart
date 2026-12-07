@@ -22,40 +22,38 @@ abstract final class OcspOids {
 
 /// Wraps a DER `BasicOCSPResponse` (as the CAdES revocation-values attribute
 /// holds it) into the `OCSPResponse` that [OcspResponse.parse] reads.
-Uint8List wrapBasicOcspResponse(Uint8List basic) {
-  Uint8List tlv(int tag, List<int> content) {
-    final n = content.length;
-    final len = n < 128
-        ? [n]
-        : [
-            0x80 |
-                (n > 0xffff
-                    ? 3
-                    : n > 0xff
-                    ? 2
-                    : 1),
-            if (n > 0xffff) n >> 16 & 0xff,
-            if (n > 0xff) n >> 8 & 0xff,
-            n & 0xff,
-          ];
-    return Uint8List.fromList([tag, ...len, ...content]);
-  }
+Uint8List wrapBasicOcspResponse(Uint8List basic) => Asn1Element.sequence([
+  Asn1Element.primitive(Asn1Tag.enumerated, Uint8List.fromList([0])),
+  Asn1Element.constructed(const Asn1Tag(Asn1Class.contextSpecific, true, 0), [
+    Asn1Element.sequence([
+      Asn1Element.oid(OcspOids.basic),
+      Asn1Element.octetString(basic),
+    ]),
+  ]),
+]).encode();
 
-  final oid = [
-    0x06,
-    0x09,
-    0x2b,
-    0x06,
-    0x01,
-    0x05,
-    0x05,
-    0x07,
-    0x30,
-    0x01,
-    0x01,
-  ];
-  final responseBytes = tlv(0x30, [...oid, ...tlv(0x04, basic)]);
-  return tlv(0x30, [0x0a, 0x01, 0x00, ...tlv(0xa0, responseBytes)]);
+/// The DER `BasicOCSPResponse` inside a successful DER `OCSPResponse` (the
+/// inverse of [wrapBasicOcspResponse]). Throws [FormatException] when
+/// [ocspResponse] is malformed or has no response bytes.
+Uint8List unwrapBasicOcspResponse(Uint8List ocspResponse) {
+  try {
+    final f = decodeDer(ocspResponse).sequenceOf('OCSPResponse');
+    if (f.length != 2 || !f[1].isContext(0)) {
+      throw const StructureException('no responseBytes');
+    }
+    final rb = f[1]
+        .childrenOf('responseBytes')
+        .single
+        .sequenceOf('ResponseBytes');
+    if (rb.length != 2) {
+      throw const StructureException('ResponseBytes must have 2 elements');
+    }
+    return rb[1].asOctetString;
+  } on StructureException catch (e) {
+    throw FormatException('malformed OCSPResponse: ${e.message}');
+  } on Asn1Exception catch (e) {
+    throw FormatException('malformed OCSPResponse: $e');
+  }
 }
 
 /// Who signed a response (`ResponderID`): a name or a hash of a key.
