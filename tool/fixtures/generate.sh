@@ -274,5 +274,6 @@ FIXTURES_DIR="$F" "$here/generate_sources.sh"
 FIXTURES_DIR="$F" "$here/generate_ocsp.sh"
 FIXTURES_DIR="$F" "$here/generate_crl.sh"
 FIXTURES_DIR="$F" "$here/generate_past.sh"
+FIXTURES_DIR="$F" "$here/generate_aia.sh"
 
 echo "fixtures written to $F"

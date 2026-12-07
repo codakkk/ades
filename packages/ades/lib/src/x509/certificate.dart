@@ -11,6 +11,10 @@ const _subjectKeyIdentifierOid = '2.5.29.14';
 const _keyUsageOid = '2.5.29.15';
 const _basicConstraintsOid = '2.5.29.19';
 const _extendedKeyUsageOid = '2.5.29.37';
+const _crlDistributionPointsOid = '2.5.29.31';
+const _authorityInfoAccessOid = '1.3.6.1.5.5.7.1.1';
+const _accessOcsp = '1.3.6.1.5.5.7.48.1';
+const _accessCaIssuers = '1.3.6.1.5.5.7.48.2';
 
 /// Bits of the keyUsage extension (RFC 5280 4.2.1.3), in bit order.
 enum KeyUsageFlag {
@@ -179,6 +183,63 @@ final class X509Certificate {
   /// OIDs of the extendedKeyUsage extension (RFC 5280 4.2.1.12); null when
   /// the extension is absent.
   final List<String>? extendedKeyUsage;
+
+  /// OCSP responder URIs of the authorityInfoAccess extension (RFC 5280
+  /// 4.2.2.1). Empty when absent or unreadable; any URI scheme is listed.
+  List<Uri> get ocspUrls => _accessUrls(_accessOcsp);
+
+  /// caIssuers URIs of the authorityInfoAccess extension: where the issuer
+  /// certificate can be fetched.
+  List<Uri> get caIssuersUrls => _accessUrls(_accessCaIssuers);
+
+  /// URIs of the cRLDistributionPoints extension (RFC 5280 4.2.1.13), from
+  /// distribution points that name a fullName.
+  List<Uri> get crlUrls => _guarded(() {
+    final out = <Uri>[];
+    for (final dp in _extensionRoot(_crlDistributionPointsOid)) {
+      for (final f in dp.sequenceOf('DistributionPoint')) {
+        // distributionPoint [0] -> fullName [0] GeneralNames
+        if (!f.isContext(0)) continue;
+        for (final n in f.childrenOf('distributionPoint')) {
+          if (n.isContext(0)) out.addAll(_uris(n.childrenOf('fullName')));
+        }
+      }
+    }
+    return out;
+  });
+
+  List<Uri> _accessUrls(String method) => _guarded(() {
+    final out = <Uri>[];
+    for (final ad in _extensionRoot(_authorityInfoAccessOid)) {
+      final p = ad.sequenceOf('AccessDescription');
+      if (p.length == 2 && p[0].asOid == method) out.addAll(_uris([p[1]]));
+    }
+    return out;
+  });
+
+  List<Asn1Element> _extensionRoot(String oid) {
+    final e = _find(extensions, oid);
+    return e == null ? const [] : decodeDer(e.value).sequenceOf(oid);
+  }
+
+  static List<Uri> _guarded(List<Uri> Function() read) {
+    try {
+      return List.unmodifiable(read());
+    } on StructureException {
+      return const [];
+    } on Asn1Exception {
+      return const [];
+    }
+  }
+
+  /// The uniformResourceIdentifier [6] GeneralNames among [names].
+  static Iterable<Uri> _uris(List<Asn1Element> names) sync* {
+    for (final n in names) {
+      if (!n.isContext(6)) continue;
+      final u = Uri.tryParse(ascii.decode(n.contentBytes, allowInvalid: true));
+      if (u != null && u.hasScheme) yield u;
+    }
+  }
 
   /// The subjectKeyIdentifier extension value, if present.
   Uint8List? get subjectKeyIdentifier {
