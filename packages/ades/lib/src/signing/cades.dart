@@ -625,7 +625,8 @@ abstract final class Cades {
   static BigInt _randomNonce() {
     final r = Random.secure();
     return (BigInt.from(r.nextInt(1 << 31)) << 32) |
-        BigInt.from(r.nextInt(1 << 32)) |
+        // A literal, not `1 << 32`: JS shifts are 32-bit, so that is 0 on the web.
+        BigInt.from(r.nextInt(0x100000000)) |
         BigInt.one;
   }
 
