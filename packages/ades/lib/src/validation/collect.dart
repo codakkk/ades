@@ -8,6 +8,8 @@ import '../crypto/algorithms.dart';
 import '../crypto/crypto_provider.dart';
 import '../crypto/public_key.dart';
 import '../crypto/stream_digester.dart';
+import '../timestamp/rfc3161.dart';
+import '../timestamp/token.dart';
 import '../x509/certificate.dart';
 import '../x509/time.dart';
 import '../x509/trust_anchor.dart';
@@ -106,6 +108,7 @@ Future<DiagnosticData> _collect(
         pool,
         detachedContent,
         streamed,
+        signatures.fold(0, (n, s) => n + s.timestamps.length),
       ),
     );
   }
@@ -186,6 +189,7 @@ Future<SignatureDiagnostic> _collectSignature(
   List<X509Certificate> pool,
   Uint8List? detachedContent,
   _StreamedDocument? streamedDocument,
+  int timestampOffset,
 ) async {
   final issues = <MessageCode>[];
   final attrs = si.signedAttributes;
@@ -320,6 +324,23 @@ Future<SignatureDiagnostic> _collectSignature(
     );
   }
 
+  final timestamps = <TimestampDiagnostic>[];
+  for (final token
+      in si.unsignedAttributes[TimestampOids.signatureTimeStampToken] ??
+          const <Asn1Element>[]) {
+    timestamps.add(
+      await _collectTimestamp(
+        'T-${timestampOffset + timestamps.length}',
+        token.encoded,
+        si.signature,
+        certDiags,
+        trustAnchors,
+        pool,
+        crypto,
+      ),
+    );
+  }
+
   return SignatureDiagnostic(
     index: index,
     formatIssues: List.unmodifiable(issues),
@@ -335,6 +356,67 @@ Future<SignatureDiagnostic> _collectSignature(
     messageDigestMatches: mdMatches,
     signatureCheck: check,
     scope: scope,
+    certificateChain: chain,
+    timestamps: List.unmodifiable(timestamps),
+  );
+}
+
+/// Facts about one signature timestamp: [token] covers [signatureValue].
+/// The TSA certificate and the certificates of its path are registered in
+/// [certDiags].
+Future<TimestampDiagnostic> _collectTimestamp(
+  String id,
+  Uint8List token,
+  Uint8List signatureValue,
+  List<CertificateDiagnostic> certDiags,
+  List<TrustAnchor> trustAnchors,
+  List<X509Certificate> pool,
+  CryptoProvider crypto,
+) async {
+  final seen = await TokenInspection.inspect(token, signatureValue, crypto);
+  final tst = seen.tst;
+  if (seen.formatFailure != null || tst == null) {
+    return TimestampDiagnostic(
+      id: id,
+      der: token,
+      formatFailure: seen.formatFailure ?? 'unreadable timestamp token',
+    );
+  }
+  final tsa = seen.tsaCertificate;
+  String? tsaId;
+  List<String>? chain;
+  if (tsa != null) {
+    var idx = certDiags.indexWhere((d) => bytesEqual(d.der, tsa.der));
+    if (idx < 0) {
+      certDiags.add(_certDiag('C-${certDiags.length}', tsa, trustAnchors));
+      idx = certDiags.length - 1;
+    }
+    tsaId = certDiags[idx].id;
+    chain = await _buildPath(
+      tsa,
+      seen.certificates,
+      certDiags,
+      trustAnchors,
+      pool,
+      crypto,
+    );
+  }
+  final si = seen.cms!.signerInfos.single;
+  return TimestampDiagnostic(
+    id: id,
+    der: token,
+    formatFailure: null,
+    genTime: tst.genTime,
+    imprintAlgorithmOid: tst.hashAlgorithmOid,
+    imprintMatches: seen.imprintMatches,
+    digestAlgorithmOid: si.digestAlgorithmOid,
+    signatureAlgorithmOid: si.signatureAlgorithmOid,
+    signedAttributesDer: si.signedAttributes?.isDer ?? false,
+    messageDigestMatches: seen.messageDigestMatches,
+    signatureCheck: seen.signatureCheck,
+    signingCertificate: seen.reference,
+    signingCertificateId: tsaId,
+    signingCertificateReferenceMatches: seen.referenceMatches,
     certificateChain: chain,
   );
 }
@@ -354,6 +436,7 @@ CertificateDiagnostic _certDiag(
   trustAnchor: anchors.any((a) => bytesEqual(a.certificate.der, c.der)),
   keyUsage: c.keyUsage,
   basicConstraints: c.basicConstraints,
+  extendedKeyUsage: c.extendedKeyUsage,
   signatureAlgorithmOid: c.signatureAlgorithmOid,
   publicKeyAlgorithm: switch (c.publicKey) {
     RsaPublicKey() => PublicKeyAlgorithm.rsa,

@@ -122,6 +122,8 @@ enum MessageCode {
   cryptographyNotAcceptable,
   cryptographyExpired,
   noTrustedChainForCryptography,
+  timestampImprintMismatch,
+  tsaMissingTimeStampingUsage,
 }
 
 /// How a [ValidationMessage] relates to the outcome, set by the constraint

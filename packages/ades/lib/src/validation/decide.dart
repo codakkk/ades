@@ -1,4 +1,5 @@
 import '../crypto/algorithms.dart';
+import '../timestamp/rfc3161.dart' show TimestampOids;
 import '../x509/certificate.dart' show KeyUsageFlag;
 import 'cryptographic_constraints.dart';
 import 'diagnostic_data.dart';
@@ -66,6 +67,19 @@ ValidationReport decideReport(
         scope: [if (s.scope != null) s.scope!],
         signedBy: signedBy,
         signingTime: s.signingTime,
+        level: d.bestSignatureTime == null
+            ? SignatureLevel.b
+            : SignatureLevel.t,
+        bestSignatureTime: d.bestSignatureTime,
+        timestamps: [
+          for (final t in d.timestamps)
+            SimpleTimestampReport(
+              id: t.id,
+              producedAt: t.genTime,
+              indication: t.indication,
+              subIndication: t.subIndication,
+            ),
+        ],
       ),
     );
   }
@@ -83,20 +97,33 @@ SignatureDetailedReport _decideSignature(
   DateTime time,
 ) {
   final blocks = <BuildingBlockResult>[];
-  SignatureDetailedReport end(Indication i, SubIndication? sub) =>
-      SignatureDetailedReport(
-        index: s.index,
-        blocks: List.unmodifiable(blocks),
-        indication: i,
-        subIndication: sub,
-      );
+  SignatureDetailedReport end(
+    Indication i,
+    SubIndication? sub, {
+    List<TimestampDetailedReport> timestamps = const [],
+    DateTime? bestSignatureTime,
+    String? bestSignatureTimeSource,
+  }) => SignatureDetailedReport(
+    index: s.index,
+    blocks: List.unmodifiable(blocks),
+    indication: i,
+    subIndication: sub,
+    timestamps: timestamps,
+    bestSignatureTime: bestSignatureTime,
+    bestSignatureTimeSource: bestSignatureTimeSource,
+  );
 
   final fc = _checkFormat(s);
   blocks.add(fc);
   if (fc.indication != BlockIndication.passed) {
     return end(Indication.totalFailed, fc.subIndication);
   }
-  final isc = _identifySigningCertificate(s, policy);
+  final isc = _identifySigningCertificate(
+    s.signingCertificateId,
+    s.signingCertificateReference,
+    s.signingCertificateReferenceMatches,
+    policy,
+  );
   blocks.add(isc);
   if (isc.indication != BlockIndication.passed) {
     return end(Indication.indeterminate, isc.subIndication);
@@ -109,29 +136,279 @@ SignatureDetailedReport _decideSignature(
   );
   // Like DSS, every remaining block is evaluated whatever the others say;
   // the final indication is then picked in the order of EN 319 102-1 5.3.
-  final xcv = _validateCertificates(data, s, policy, time);
+  final timestamps = [
+    for (final t in s.timestamps) _decideTimestamp(data, t, policy, time),
+  ];
+  TimestampDetailedReport? best;
+  for (final t in timestamps) {
+    if (t.indication != Indication.totalPassed) continue;
+    if (best == null || t.genTime!.isBefore(best.genTime!)) best = t;
+  }
+  final bestTime = best?.genTime;
+
   final cv = _verifyCryptography(s, policy);
+  var verdict = _judge(data, s, policy, time, cv);
+  // EN 319 102-1 5.5 (signatures with time): when only the lack of a proof of
+  // existence stops the signature (an expired certificate, an algorithm past
+  // its expiry), a valid timestamp is that proof: certificates and
+  // algorithms are judged at the best-signature-time instead.
+  if (bestTime != null &&
+      verdict.indication == Indication.indeterminate &&
+      (verdict.sub == SubIndication.outOfBoundsNoPoe ||
+          verdict.sub == SubIndication.cryptoConstraintsFailureNoPoe)) {
+    final again = _judge(data, s, policy, bestTime, cv);
+    if (again.indication != Indication.indeterminate ||
+        again.sub != verdict.sub) {
+      verdict = again;
+    }
+  }
+  blocks.addAll([verdict.xcv, cv, verdict.sav]);
+  return end(
+    verdict.indication,
+    verdict.sub,
+    timestamps: timestamps,
+    bestSignatureTime: bestTime,
+    bestSignatureTimeSource: best?.id,
+  );
+}
+
+/// The verdict of XCV and SAV at one time, with the indication picked from
+/// them and CV in the order of EN 319 102-1 5.3.
+typedef _Verdict = ({
+  BuildingBlockResult xcv,
+  BuildingBlockResult sav,
+  Indication indication,
+  SubIndication? sub,
+});
+
+_Verdict _judge(
+  DiagnosticData data,
+  SignatureDiagnostic s,
+  ValidationPolicy policy,
+  DateTime time,
+  BuildingBlockResult cv,
+) {
+  final xcv = _validateCertificates(
+    data,
+    s.certificateChain,
+    s.signingCertificateId!,
+    policy,
+    time,
+  );
   final sav = _validateAcceptance(data, s, policy, time);
-  blocks.addAll([xcv, cv, sav]);
+  final (indication, sub) = _pick(xcv, cv, sav);
+  return (xcv: xcv, sav: sav, indication: indication, sub: sub);
+}
+
+(Indication, SubIndication?) _pick(
+  BuildingBlockResult xcv,
+  BuildingBlockResult cv,
+  BuildingBlockResult sav,
+) {
   if (xcv.indication == BlockIndication.failed) {
-    return end(Indication.totalFailed, xcv.subIndication);
+    return (Indication.totalFailed, xcv.subIndication);
   }
   if (cv.indication == BlockIndication.failed) {
-    return end(Indication.totalFailed, cv.subIndication);
+    return (Indication.totalFailed, cv.subIndication);
   }
   if (cv.indication == BlockIndication.indeterminate) {
-    return end(Indication.indeterminate, cv.subIndication);
+    return (Indication.indeterminate, cv.subIndication);
   }
   // An indeterminate certificate validation is the more fundamental reason
   // (an expired signing certificate also has a signing time outside its
   // validity, an untrusted one has no trusted algorithms).
   if (xcv.indication == BlockIndication.indeterminate) {
-    return end(Indication.indeterminate, xcv.subIndication);
+    return (Indication.indeterminate, xcv.subIndication);
   }
   if (sav.indication != BlockIndication.passed) {
-    return end(Indication.indeterminate, sav.subIndication);
+    return (Indication.indeterminate, sav.subIndication);
   }
-  return end(Indication.totalPassed, null);
+  return (Indication.totalPassed, null);
+}
+
+/// Validates one signature timestamp as a unit of its own (EN 319 102-1
+/// clause 5.4, over the basic building blocks): the token is well formed, its
+/// signer is identified, its certificate path and key usage hold, the imprint
+/// and the token's own signature verify, and its algorithms are acceptable.
+/// A TOTAL-PASSED timestamp is a proof of existence at its genTime.
+TimestampDetailedReport _decideTimestamp(
+  DiagnosticData data,
+  TimestampDiagnostic t,
+  ValidationPolicy policy,
+  DateTime time,
+) {
+  final blocks = <BuildingBlockResult>[];
+  TimestampDetailedReport end(Indication i, SubIndication? sub) =>
+      TimestampDetailedReport(
+        id: t.id,
+        genTime: t.genTime,
+        blocks: List.unmodifiable(blocks),
+        indication: i,
+        subIndication: sub,
+      );
+
+  if (t.formatFailure != null) {
+    blocks.add(
+      BuildingBlockResult(
+        BuildingBlock.formatChecking,
+        BlockIndication.failed,
+        subIndication: SubIndication.formatFailure,
+        messages: [
+          ValidationMessage(
+            MessageCode.malformedInput,
+            t.formatFailure!,
+            severity: MessageSeverity.error,
+          ),
+        ],
+      ),
+    );
+    return end(Indication.totalFailed, SubIndication.formatFailure);
+  }
+  blocks.add(
+    const BuildingBlockResult(
+      BuildingBlock.formatChecking,
+      BlockIndication.passed,
+    ),
+  );
+  final isc = _identifySigningCertificate(
+    t.signingCertificateId,
+    t.signingCertificate,
+    t.signingCertificateReferenceMatches,
+    policy,
+  );
+  blocks.add(isc);
+  if (isc.indication != BlockIndication.passed) {
+    return end(Indication.indeterminate, isc.subIndication);
+  }
+  blocks.add(
+    const BuildingBlockResult(
+      BuildingBlock.validationContextInitialization,
+      BlockIndication.passed,
+    ),
+  );
+  final xcv = _validateCertificates(
+    data,
+    t.certificateChain,
+    t.signingCertificateId!,
+    policy,
+    time,
+    timestamp: true,
+  );
+  final cv = _verifyTimestampCryptography(t, policy);
+  final sav = _validateTimestampAcceptance(data, t, policy, time);
+  blocks.addAll([xcv, cv, sav]);
+  final (indication, sub) = _pick(xcv, cv, sav);
+  return end(indication, sub);
+}
+
+/// 5.2.7 for a timestamp: the imprint is the hash of the covered signature
+/// value, the token's messageDigest is the hash of its TSTInfo, and the
+/// token's signature verifies.
+BuildingBlockResult _verifyTimestampCryptography(
+  TimestampDiagnostic t,
+  ValidationPolicy p,
+) {
+  final b = _Block(BuildingBlock.cryptographicVerification);
+  if (t.imprintMatches == null) {
+    b.fail(
+      BlockIndication.indeterminate,
+      SubIndication.cryptoConstraintsFailureNoPoe,
+      MessageCode.unsupportedAlgorithm,
+      'the hash algorithm of the timestamp imprint is not supported',
+    );
+    return b.build();
+  }
+  b.check(
+    p.referenceDataIntact,
+    t.imprintMatches == true,
+    onFail: BlockIndication.failed,
+    sub: SubIndication.hashFailure,
+    code: MessageCode.timestampImprintMismatch,
+    text: 'the timestamp imprint is not the hash of the signature value',
+  );
+  b.check(
+    p.referenceDataIntact,
+    t.messageDigestMatches != false,
+    onFail: BlockIndication.failed,
+    sub: SubIndication.hashFailure,
+    code: MessageCode.messageDigestMismatch,
+    text: 'the token digest differs from its messageDigest attribute',
+  );
+  if (b.failed) return b.build();
+  if (!t.signedAttributesDer) {
+    b.fail(
+      BlockIndication.failed,
+      SubIndication.sigCryptoFailure,
+      MessageCode.signedAttributesNotDer,
+      'the signed attributes of the token are not DER encoded',
+    );
+    return b.build();
+  }
+  if (t.signatureCheck == SignatureCheckStatus.unsupported) {
+    b.fail(
+      BlockIndication.indeterminate,
+      SubIndication.cryptoConstraintsFailureNoPoe,
+      MessageCode.unsupportedAlgorithm,
+      'the token signature algorithm or key type is not supported',
+    );
+    return b.build();
+  }
+  final verified = t.signatureCheck == SignatureCheckStatus.verified;
+  if (verified) {
+    b.note(MessageCode.signatureValid, 'the token signature verifies');
+  }
+  b.check(
+    p.signatureIntact,
+    verified,
+    onFail: BlockIndication.failed,
+    sub: SubIndication.sigCryptoFailure,
+    code: MessageCode.signatureInvalid,
+    text: 'the token signature does not verify',
+  );
+  return b.build();
+}
+
+/// 5.2.8 for a timestamp: only the token's own algorithms are judged (it has
+/// no signing time, and its certificate validity is XCV's).
+BuildingBlockResult _validateTimestampAcceptance(
+  DiagnosticData data,
+  TimestampDiagnostic t,
+  ValidationPolicy p,
+  DateTime time,
+) {
+  final b = _Block(BuildingBlock.signatureAcceptanceValidation);
+  final tsa = data.certificates.firstWhere(
+    (c) => c.id == t.signingCertificateId,
+  );
+  b.check(
+    p.prospectiveCertificateChain,
+    t.certificateChain != null,
+    onFail: BlockIndication.indeterminate,
+    sub: SubIndication.cryptoConstraintsFailureNoPoe,
+    code: MessageCode.noTrustedChainForCryptography,
+    text:
+        'without a path to a trust anchor nothing vouches for the '
+        'algorithms of the timestamp',
+  );
+  final algorithm = SignatureAlgorithm.forCms(
+    t.signatureAlgorithmOid ?? '',
+    DigestAlgorithm.fromOid(t.digestAlgorithmOid ?? ''),
+  );
+  // An unsupported algorithm is already reported by CV.
+  if (algorithm != null) {
+    _applyCryptography(
+      b,
+      p,
+      checkCryptography(
+        what: 'the timestamp',
+        digest: algorithm.digest,
+        keyAlgorithm: tsa.publicKeyAlgorithm,
+        keySize: tsa.publicKeySize,
+        time: time,
+      ),
+    );
+  }
+  return b.build();
 }
 
 /// Collects the checks of one building block.
@@ -233,13 +510,15 @@ String _formatText(MessageCode c) => switch (c) {
 
 /// 5.2.3 Identification of the signing certificate.
 BuildingBlockResult _identifySigningCertificate(
-  SignatureDiagnostic s,
+  String? signingCertificateId,
+  SigningCertificateReference? ref,
+  bool? referenceMatches,
   ValidationPolicy p,
 ) {
   final b = _Block(BuildingBlock.identificationOfSigningCertificate);
   const indeterminate = BlockIndication.indeterminate;
   const sub = SubIndication.noSigningCertificateFound;
-  if (s.signingCertificateId == null) {
+  if (signingCertificateId == null) {
     b.fail(
       indeterminate,
       sub,
@@ -248,7 +527,6 @@ BuildingBlockResult _identifySigningCertificate(
     );
     return b.build();
   }
-  final ref = s.signingCertificateReference;
   if (ref == null) {
     b.check(
       p.signingCertificatePresent,
@@ -268,7 +546,7 @@ BuildingBlockResult _identifySigningCertificate(
     );
     return b.build();
   }
-  final digestMatches = s.signingCertificateReferenceMatches == true;
+  final digestMatches = referenceMatches == true;
   b.check(
     p.certDigestMatch,
     digestMatches,
@@ -305,15 +583,16 @@ BuildingBlockResult _identifySigningCertificate(
 /// INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE.
 BuildingBlockResult _validateCertificates(
   DiagnosticData data,
-  SignatureDiagnostic s,
+  List<String>? chainIds,
+  String signingCertificateId,
   ValidationPolicy p,
-  DateTime time,
-) {
+  DateTime time, {
+  bool timestamp = false,
+}) {
   final b = _Block(BuildingBlock.x509CertificateValidation);
   const indeterminate = BlockIndication.indeterminate;
   const chainFailure = SubIndication.chainConstraintsFailure;
   const generalFailure = SubIndication.certificateChainGeneralFailure;
-  final chainIds = s.certificateChain;
   b.check(
     p.prospectiveCertificateChain,
     chainIds != null,
@@ -325,7 +604,7 @@ BuildingBlockResult _validateCertificates(
   // Without a path there is nothing more to judge (DSS stops here too).
   if (chainIds == null && !b.passed) return b.build();
   // With the chain requirement relaxed, judge the signing certificate alone.
-  final ids = chainIds ?? [s.signingCertificateId!];
+  final ids = chainIds ?? [signingCertificateId];
   final chain = [
     for (final id in ids) data.certificates.firstWhere((c) => c.id == id),
   ];
@@ -360,6 +639,18 @@ BuildingBlockResult _validateCertificates(
           'nor nonRepudiation',
         );
       }
+    }
+    if (isSigningCertificate &&
+        timestamp &&
+        cert.extendedKeyUsage?.contains(TimestampOids.keyPurposeTimeStamping) !=
+            true) {
+      // RFC 3161 2.3: the TSA certificate must carry id-kp-timeStamping.
+      b.fail(
+        indeterminate,
+        chainFailure,
+        MessageCode.tsaMissingTimeStampingUsage,
+        '${cert.subject} lacks the timeStamping extended key usage',
+      );
     }
     if (cert.trustAnchor) continue;
 

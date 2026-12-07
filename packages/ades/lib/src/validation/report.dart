@@ -28,6 +28,59 @@ final class BuildingBlockResult {
   };
 }
 
+/// The level of a signature as far as validation can tell (ETSI EN 319 122-1
+/// baseline levels). Further levels (B-LT, B-LTA) come with later tickets.
+enum SignatureLevel {
+  /// B-B: no valid signature timestamp.
+  b('B-B'),
+
+  /// B-T: at least one valid signature timestamp.
+  t('B-T');
+
+  const SignatureLevel(this.etsi);
+
+  /// The spelling used in reports.
+  final String etsi;
+}
+
+/// Detailed report for one signature timestamp token, validated as a unit of
+/// its own (EN 319 102-1 clause 5.4): the same building blocks as a
+/// signature, minus the signed attributes that only a signature has.
+final class TimestampDetailedReport {
+  const TimestampDetailedReport({
+    required this.id,
+    required this.genTime,
+    required this.blocks,
+    required this.indication,
+    required this.subIndication,
+  });
+
+  /// The id of the timestamp in the diagnostic data, e.g. `T-0`.
+  final String id;
+
+  /// The time the TSA attests; null for a token that could not be read.
+  final DateTime? genTime;
+  final List<BuildingBlockResult> blocks;
+  final Indication indication;
+  final SubIndication? subIndication;
+
+  /// The result of [block], or null if it did not run.
+  BuildingBlockResult? result(BuildingBlock block) {
+    for (final b in blocks) {
+      if (b.block == block) return b;
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'genTime': genTime?.toUtc().toIso8601String(),
+    'indication': indication.etsi,
+    'subIndication': subIndication?.etsi,
+    'blocks': [for (final b in blocks) b.toJson()],
+  };
+}
+
 /// Detailed report for one signature: every building block that ran.
 final class SignatureDetailedReport {
   const SignatureDetailedReport({
@@ -35,9 +88,23 @@ final class SignatureDetailedReport {
     required this.blocks,
     required this.indication,
     required this.subIndication,
+    this.timestamps = const [],
+    this.bestSignatureTime,
+    this.bestSignatureTimeSource,
   });
 
   final int index;
+
+  /// The signature timestamps, each validated on its own, in the order they
+  /// appear in the signature.
+  final List<TimestampDetailedReport> timestamps;
+
+  /// The earliest genTime among the valid signature timestamps (GLOSSARY:
+  /// best-signature-time); null when there is none.
+  final DateTime? bestSignatureTime;
+
+  /// The id of the timestamp that provided [bestSignatureTime].
+  final String? bestSignatureTimeSource;
 
   /// Blocks in execution order. A block that did not run (because an
   /// earlier one already decided the outcome) is absent.
@@ -57,7 +124,10 @@ final class SignatureDetailedReport {
     'index': index,
     'indication': indication.etsi,
     'subIndication': subIndication?.etsi,
+    'bestSignatureTime': bestSignatureTime?.toUtc().toIso8601String(),
+    'bestSignatureTimeSource': bestSignatureTimeSource,
     'blocks': [for (final b in blocks) b.toJson()],
+    'timestamps': [for (final t in timestamps) t.toJson()],
   };
 }
 
@@ -71,6 +141,32 @@ final class DetailedReport {
   };
 }
 
+/// Simple report entry for one signature timestamp.
+final class SimpleTimestampReport {
+  const SimpleTimestampReport({
+    required this.id,
+    required this.producedAt,
+    required this.indication,
+    required this.subIndication,
+  });
+
+  final String id;
+
+  /// The time the TSA attests; null for a token that could not be read.
+  final DateTime? producedAt;
+  final Indication indication;
+
+  /// Present unless the indication is [Indication.totalPassed].
+  final SubIndication? subIndication;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'producedAt': producedAt?.toUtc().toIso8601String(),
+    'indication': indication.etsi,
+    'subIndication': subIndication?.etsi,
+  };
+}
+
 /// Simple report entry for one signature.
 final class SimpleSignatureReport {
   const SimpleSignatureReport({
@@ -80,6 +176,9 @@ final class SimpleSignatureReport {
     required this.scope,
     required this.signedBy,
     required this.signingTime,
+    this.level = SignatureLevel.b,
+    this.bestSignatureTime,
+    this.timestamps = const [],
   });
 
   final int index;
@@ -97,12 +196,25 @@ final class SimpleSignatureReport {
   /// The signer's claimed signing time (not proven; see GLOSSARY).
   final DateTime? signingTime;
 
+  /// The level achieved: B-T when a valid signature timestamp exists.
+  final SignatureLevel level;
+
+  /// The earliest time the signature is proven to have existed (GLOSSARY:
+  /// best-signature-time); null when no valid timestamp proves one.
+  final DateTime? bestSignatureTime;
+
+  /// The signature timestamps and their outcomes, valid or not.
+  final List<SimpleTimestampReport> timestamps;
+
   Map<String, Object?> toJson() => {
     'index': index,
     'indication': indication.etsi,
     'subIndication': subIndication?.etsi,
+    'level': level.etsi,
     'signedBy': signedBy,
     'signingTime': signingTime?.toUtc().toIso8601String(),
+    'bestSignatureTime': bestSignatureTime?.toUtc().toIso8601String(),
+    'timestamps': [for (final t in timestamps) t.toJson()],
     'scope': [
       for (final sc in scope)
         {'kind': sc.kind.name, 'name': sc.name, 'description': sc.description},

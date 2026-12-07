@@ -65,6 +65,7 @@ final class CertificateDiagnostic {
     required this.trustAnchor,
     required this.keyUsage,
     required this.basicConstraints,
+    this.extendedKeyUsage,
     required this.signatureAlgorithmOid,
     required this.publicKeyAlgorithm,
     required this.publicKeySize,
@@ -97,6 +98,9 @@ final class CertificateDiagnostic {
   /// Null when the extension is absent.
   @BasicConstraintsConverter()
   final BasicConstraints? basicConstraints;
+
+  /// OIDs of the extendedKeyUsage extension; null when it is absent.
+  final List<String>? extendedKeyUsage;
 
   /// OID of the algorithm its issuer signed it with.
   final String signatureAlgorithmOid;
@@ -147,6 +151,78 @@ enum SignatureCheckStatus {
   unsupported,
 }
 
+/// Facts about one signature timestamp (RFC 3161 token) found in the
+/// unsigned attributes of a signature, gathered without any judgement. The
+/// token is validated as a unit of its own by decide.
+@JsonSerializable()
+final class TimestampDiagnostic {
+  const TimestampDiagnostic({
+    required this.id,
+    required this.der,
+    required this.formatFailure,
+    this.genTime,
+    this.imprintAlgorithmOid,
+    this.imprintMatches,
+    this.digestAlgorithmOid,
+    this.signatureAlgorithmOid,
+    this.signedAttributesDer = false,
+    this.messageDigestMatches,
+    this.signatureCheck,
+    this.signingCertificate,
+    this.signingCertificateId,
+    this.signingCertificateReferenceMatches,
+    this.certificateChain,
+  });
+
+  factory TimestampDiagnostic.fromJson(Map<String, dynamic> json) =>
+      _$TimestampDiagnosticFromJson(json);
+
+  Map<String, dynamic> toJson() => _$TimestampDiagnosticToJson(this);
+
+  /// Stable id within this diagnostic data, e.g. `T-0`.
+  final String id;
+
+  /// The token, a DER ContentInfo.
+  @BytesConverter()
+  final Uint8List der;
+
+  /// Set when the token could not be read; the other facts are then absent.
+  final String? formatFailure;
+
+  /// The time the TSA attests (UTC, whole seconds).
+  final DateTime? genTime;
+
+  /// OID of the hash algorithm of the message imprint.
+  final String? imprintAlgorithmOid;
+
+  /// The imprint equals the hash of the signature value (the data this
+  /// timestamp covers); null when it could not be computed.
+  final bool? imprintMatches;
+
+  /// The token signer's digest and signature algorithms.
+  final String? digestAlgorithmOid;
+  final String? signatureAlgorithmOid;
+  final bool signedAttributesDer;
+
+  /// The messageDigest attribute equals the digest of the TSTInfo.
+  final bool? messageDigestMatches;
+
+  /// Null when the check could not run (no TSA certificate).
+  final SignatureCheckStatus? signatureCheck;
+
+  /// Whether the token carries a signing-certificate reference, and what it
+  /// says about the TSA certificate.
+  final SigningCertificateReference? signingCertificate;
+
+  /// Id (into [DiagnosticData.certificates]) of the TSA certificate, if found.
+  final String? signingCertificateId;
+  final bool? signingCertificateReferenceMatches;
+
+  /// Certification path from the TSA certificate to a trust anchor, as ids;
+  /// null when none exists.
+  final List<String>? certificateChain;
+}
+
 /// Facts about one signature (one CMS SignerInfo).
 @JsonSerializable()
 final class SignatureDiagnostic {
@@ -166,6 +242,7 @@ final class SignatureDiagnostic {
     required this.signatureCheck,
     required this.scope,
     required this.certificateChain,
+    this.timestamps = const [],
   });
 
   factory SignatureDiagnostic.fromJson(Map<String, dynamic> json) =>
@@ -212,6 +289,9 @@ final class SignatureDiagnostic {
   /// from the embedded certificates and the caller's pool. Null when no
   /// path to a trust anchor exists.
   final List<String>? certificateChain;
+
+  /// The signature timestamps of this signature, in transmission order.
+  final List<TimestampDiagnostic> timestamps;
 }
 
 /// Everything collect learned about a signed document, before any judgement.
@@ -219,8 +299,7 @@ final class SignatureDiagnostic {
 /// Serializes to JSON (bytes as base64, times as ISO 8601 UTC) so any
 /// validation can be reproduced from one file (ADR-0007).
 ///
-/// Extension points: revocation and timestamp
-/// facts (later tickets), per-certificate chain facts (ticket 05).
+/// Extension point: revocation facts (later tickets).
 @JsonSerializable()
 final class DiagnosticData {
   const DiagnosticData({

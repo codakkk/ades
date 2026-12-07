@@ -58,6 +58,9 @@ CertificateDiagnostic _$CertificateDiagnosticFromJson(
   basicConstraints: const BasicConstraintsConverter().fromJson(
     json['basicConstraints'] as Map<String, dynamic>?,
   ),
+  extendedKeyUsage: (json['extendedKeyUsage'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
   signatureAlgorithmOid: json['signatureAlgorithmOid'] as String,
   publicKeyAlgorithm: $enumDecode(
     _$PublicKeyAlgorithmEnumMap,
@@ -81,6 +84,7 @@ Map<String, dynamic> _$CertificateDiagnosticToJson(
   'basicConstraints': const BasicConstraintsConverter().toJson(
     instance.basicConstraints,
   ),
+  'extendedKeyUsage': instance.extendedKeyUsage,
   'signatureAlgorithmOid': instance.signatureAlgorithmOid,
   'publicKeyAlgorithm':
       _$PublicKeyAlgorithmEnumMap[instance.publicKeyAlgorithm]!,
@@ -112,6 +116,64 @@ Map<String, dynamic> _$SigningCertificateReferenceToJson(
   'hashAlgorithm': _$DigestAlgorithmEnumMap[instance.hashAlgorithm],
   'certHash': const BytesConverter().toJson(instance.certHash),
   'issuerSerialMatches': instance.issuerSerialMatches,
+};
+
+TimestampDiagnostic _$TimestampDiagnosticFromJson(Map<String, dynamic> json) =>
+    TimestampDiagnostic(
+      id: json['id'] as String,
+      der: const BytesConverter().fromJson(json['der'] as String),
+      formatFailure: json['formatFailure'] as String?,
+      genTime: json['genTime'] == null
+          ? null
+          : DateTime.parse(json['genTime'] as String),
+      imprintAlgorithmOid: json['imprintAlgorithmOid'] as String?,
+      imprintMatches: json['imprintMatches'] as bool?,
+      digestAlgorithmOid: json['digestAlgorithmOid'] as String?,
+      signatureAlgorithmOid: json['signatureAlgorithmOid'] as String?,
+      signedAttributesDer: json['signedAttributesDer'] as bool? ?? false,
+      messageDigestMatches: json['messageDigestMatches'] as bool?,
+      signatureCheck: $enumDecodeNullable(
+        _$SignatureCheckStatusEnumMap,
+        json['signatureCheck'],
+      ),
+      signingCertificate: json['signingCertificate'] == null
+          ? null
+          : SigningCertificateReference.fromJson(
+              json['signingCertificate'] as Map<String, dynamic>,
+            ),
+      signingCertificateId: json['signingCertificateId'] as String?,
+      signingCertificateReferenceMatches:
+          json['signingCertificateReferenceMatches'] as bool?,
+      certificateChain: (json['certificateChain'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
+    );
+
+Map<String, dynamic> _$TimestampDiagnosticToJson(
+  TimestampDiagnostic instance,
+) => <String, dynamic>{
+  'id': instance.id,
+  'der': const BytesConverter().toJson(instance.der),
+  'formatFailure': instance.formatFailure,
+  'genTime': instance.genTime?.toIso8601String(),
+  'imprintAlgorithmOid': instance.imprintAlgorithmOid,
+  'imprintMatches': instance.imprintMatches,
+  'digestAlgorithmOid': instance.digestAlgorithmOid,
+  'signatureAlgorithmOid': instance.signatureAlgorithmOid,
+  'signedAttributesDer': instance.signedAttributesDer,
+  'messageDigestMatches': instance.messageDigestMatches,
+  'signatureCheck': _$SignatureCheckStatusEnumMap[instance.signatureCheck],
+  'signingCertificate': instance.signingCertificate,
+  'signingCertificateId': instance.signingCertificateId,
+  'signingCertificateReferenceMatches':
+      instance.signingCertificateReferenceMatches,
+  'certificateChain': instance.certificateChain,
+};
+
+const _$SignatureCheckStatusEnumMap = {
+  SignatureCheckStatus.verified: 'verified',
+  SignatureCheckStatus.invalid: 'invalid',
+  SignatureCheckStatus.unsupported: 'unsupported',
 };
 
 SignatureDiagnostic _$SignatureDiagnosticFromJson(Map<String, dynamic> json) =>
@@ -147,6 +209,13 @@ SignatureDiagnostic _$SignatureDiagnosticFromJson(Map<String, dynamic> json) =>
       certificateChain: (json['certificateChain'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList(),
+      timestamps:
+          (json['timestamps'] as List<dynamic>?)
+              ?.map(
+                (e) => TimestampDiagnostic.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          const [],
     );
 
 Map<String, dynamic> _$SignatureDiagnosticToJson(
@@ -170,6 +239,7 @@ Map<String, dynamic> _$SignatureDiagnosticToJson(
   'signatureCheck': _$SignatureCheckStatusEnumMap[instance.signatureCheck],
   'scope': instance.scope,
   'certificateChain': instance.certificateChain,
+  'timestamps': instance.timestamps,
 };
 
 const _$MessageCodeEnumMap = {
@@ -209,12 +279,6 @@ const _$MessageCodeEnumMap = {
   MessageCode.cryptographyNotAcceptable: 'cryptographyNotAcceptable',
   MessageCode.cryptographyExpired: 'cryptographyExpired',
   MessageCode.noTrustedChainForCryptography: 'noTrustedChainForCryptography',
-};
-
-const _$SignatureCheckStatusEnumMap = {
-  SignatureCheckStatus.verified: 'verified',
-  SignatureCheckStatus.invalid: 'invalid',
-  SignatureCheckStatus.unsupported: 'unsupported',
 };
 
 DiagnosticData _$DiagnosticDataFromJson(Map<String, dynamic> json) =>
