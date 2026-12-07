@@ -661,6 +661,273 @@
         "sources/rsa2048-ocsp-intermediate-good.der",
         "sources/rsa2048-ocsp-tsa-good-late.der"
       ]
+    },
+    {
+      "id": "crl-good",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-good.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-good-late",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-good-late.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-good-late.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-revoked",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-revoked.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-revoked.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-revoked-later-before-time",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-revoked-later-before-time.json",
+      "policy": "default",
+      "validationTime": "2026-12-31T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-revoked-later.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-revoked-later",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-revoked-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-revoked-later.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-ca-revoked",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-ca-revoked.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-good.crl",
+        "sources/rsa2048-crl-root-revoked.crl"
+      ]
+    },
+    {
+      "id": "crl-expired-next-update",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-expired-next-update.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-expired.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-wrong-issuer",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-wrong-issuer.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-wrong-issuer.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-ca",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-ca.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-ca.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-user",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-user.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-user.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-indirect",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-indirect.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-indirect.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-reasons",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-reasons.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-reasons.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-delta",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-delta.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-delta.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-user-for-ca",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-user-for-ca.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-good.crl",
+        "sources/rsa2048-crl-root-scope-user.crl"
+      ]
+    },
+    {
+      "id": "crl-vs-ocsp-crl-later",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-vs-ocsp-crl-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der"
+      ],
+      "crl": [
+        "sources/rsa2048-crl-qsign-revoked-later.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-vs-ocsp-ocsp-later",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-vs-ocsp-ocsp-later.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der"
+      ],
+      "crl": [
+        "sources/rsa2048-crl-good.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-expired-max-freshness",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-expired-max-freshness.json",
+      "policy": "max-freshness-1d",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-qsign-good-late.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
+    },
+    {
+      "id": "crl-vs-ocsp-ocsp-revoked-crl-later-good",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-vs-ocsp-ocsp-revoked-crl-later-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-revoked-later.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ],
+      "crl": [
+        "sources/rsa2048-crl-qsign-good-latest.crl"
+      ]
+    },
+    {
+      "id": "crl-vs-ocsp-ocsp-good-crl-later-good",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-vs-ocsp-ocsp-good-crl-later-good.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der",
+        "sources/rsa2048-ocsp-intermediate-good.der"
+      ],
+      "crl": [
+        "sources/rsa2048-crl-qsign-good-latest.crl"
+      ]
+    },
+    {
+      "id": "crl-fresh-crl-beats-stale-ocsp",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-fresh-crl-beats-stale-ocsp.json",
+      "policy": "max-freshness-1d",
+      "validationTime": "2026-12-08T20:00:00Z",
+      "ocsp": [
+        "sources/rsa2048-ocsp-good-late.der"
+      ],
+      "crl": [
+        "sources/rsa2048-crl-qsign-good-latest.crl",
+        "sources/rsa2048-crl-root-good-latest.crl"
+      ]
+    },
+    {
+      "id": "crl-scope-partition",
+      "signature": "signatures/positive/rsa2048-qsign.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/positive/rsa2048-qsign.p7m.dss-crl-scope-partition.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z",
+      "crl": [
+        "sources/rsa2048-crl-scope-partition.crl",
+        "sources/rsa2048-crl-root-good.crl"
+      ]
     }
   ]
 }

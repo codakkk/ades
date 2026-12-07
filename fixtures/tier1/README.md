@@ -110,3 +110,19 @@ Signed by our code (ticket 08/10) with tier-1 keys: `signatures/ours/` (`tool`: 
 ## CAdES-B-T and timestamps (M2, ticket 07)
 
 `signatures/ours/rsa2048-qsign-bt.p7m` is our enveloping RSA-2048 signature (signing time 2026-06-01T12:00:00Z) with an RFC 3161 signature timestamp; `rsa2048-qsign-bt-forged.p7m` is the same with the last bit of the TSA's signature flipped. Made by `packages/ades_soft/tool/generate_bt_fixtures.dart`: our code builds the request (fixed nonce) and embeds the token, OpenSSL is the TSA (`openssl ts -reply`, ADR-0010). `sources/rsa2048-bt.tsq` / `.tsr` are that request and response; `sources/rsa2048-bt-noeku.tsr` is a token from `pki/rsa2048/tsa-noeku` (a TSA certificate without id-kp-timeStamping, made with `openssl cms` because `openssl ts` refuses such a certificate). The TSA's genTime is the generation time (OpenSSL cannot fix it). DSS goldens use `validationTime` 2027-06-01 (per case in `oracle-cases.json`).
+
+## CRL validation (M2, ticket 09)
+
+Made by `tool/fixtures/generate_crl.sh` (OpenSSL only, deterministic, also called from `generate.sh`), in `sources/`. "Root" CRLs are issued by the root (about the intermediate CA), the others by the intermediate CA. thisUpdate is 2026-12-07T17:00:00Z, nextUpdate 2049-12-31, unless stated.
+
+| File | Scenario |
+|---|---|
+| `rsa2048-crl-root-good.crl` | lists nothing, thisUpdate 2024-07-01 |
+| `rsa2048-crl-root-good-latest.crl` | lists nothing, thisUpdate 2026-12-07T23:59:00Z |
+| `rsa2048-crl-root-revoked.crl` | lists the intermediate CA (2026-06-01, keyCompromise) |
+| `rsa2048-crl-root-scope-user.crl` | issuingDistributionPoint onlyContainsUserCerts (does not cover a CA) |
+| `rsa2048-crl-qsign-good-late.crl` / `-good-latest.crl` | lists nothing, thisUpdate 17:00 / 23:59 on 2026-12-07 |
+| `rsa2048-crl-qsign-revoked.crl` | lists `leaf-qsign` (2026-06-01, keyCompromise) |
+| `rsa2048-crl-qsign-revoked-later.crl` | lists `leaf-qsign` revoked 2027-01-01; thisUpdate 2026-12-07T23:59:00Z (later than the OCSP fixtures) |
+| `rsa2048-crl-qsign-expired.crl` | nextUpdate 2027-01-01 (passed at the usual validation time) |
+| `rsa2048-crl-scope-{ca,user,indirect,reasons,partition,delta}.crl` | empty CRLs restricted by issuingDistributionPoint (only CA certs, only user certs, indirect, some reasons, names a distribution point) and a delta CRL |

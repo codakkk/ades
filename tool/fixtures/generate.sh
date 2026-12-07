@@ -265,5 +265,6 @@ cms_sign "$N/rsa2048-path-length-exceeded.p7m" enveloping "$R" leaf-under-sub-ca
 FIXTURES_DIR="$F" "$here/generate_ber.sh"
 FIXTURES_DIR="$F" "$here/generate_sources.sh"
 FIXTURES_DIR="$F" "$here/generate_ocsp.sh"
+FIXTURES_DIR="$F" "$here/generate_crl.sh"
 
 echo "fixtures written to $F"

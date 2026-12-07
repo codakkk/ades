@@ -62,6 +62,62 @@
       "ours": "B-B",
       "dss": "B-T",
       "reason": "Deliberate: our level is the level achieved, so a signature whose only timestamp is not valid (here the TSA signature is forged, TIMESTAMP SIG_CRYPTO_FAILURE in both) is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present) whatever its validity. The indications, best-signature-time (the validation time, no valid POE) and the timestamp outcome agree."
+    },
+    {
+      "case": "crl-scope-user",
+      "path": "signatures[0].indication",
+      "ours": "TOTAL-PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (ticket 09): a CRL whose issuingDistributionPoint says onlyContainsUserCerts covers a user certificate (RFC 5280 6.3.3 b.2.ii), and our validator uses it. DSS 6.5.1 refuses it for this end-entity certificate (no acceptable revocation data), for a reason not found in its documented rules; it does accept the unrestricted CRL and refuses the same CRL for a CA certificate, as we do."
+    },
+    {
+      "case": "crl-scope-user",
+      "path": "signatures[0].subIndication",
+      "ours": null,
+      "dss": "CERTIFICATE_CHAIN_GENERAL_FAILURE",
+      "reason": "Deliberate (ticket 09): a CRL whose issuingDistributionPoint says onlyContainsUserCerts covers a user certificate (RFC 5280 6.3.3 b.2.ii), and our validator uses it. DSS 6.5.1 refuses it for this end-entity certificate (no acceptable revocation data), for a reason not found in its documented rules; it does accept the unrestricted CRL and refuses the same CRL for a CA certificate, as we do."
+    },
+    {
+      "case": "crl-scope-user",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "PASSED",
+      "dss": "INDETERMINATE",
+      "reason": "Deliberate (ticket 09): a CRL whose issuingDistributionPoint says onlyContainsUserCerts covers a user certificate (RFC 5280 6.3.3 b.2.ii), and our validator uses it. DSS 6.5.1 refuses it for this end-entity certificate (no acceptable revocation data), for a reason not found in its documented rules; it does accept the unrestricted CRL and refuses the same CRL for a CA certificate, as we do."
+    },
+    {
+      "case": "crl-scope-user",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": null,
+      "dss": "CERTIFICATE_CHAIN_GENERAL_FAILURE",
+      "reason": "Deliberate (ticket 09): a CRL whose issuingDistributionPoint says onlyContainsUserCerts covers a user certificate (RFC 5280 6.3.3 b.2.ii), and our validator uses it. DSS 6.5.1 refuses it for this end-entity certificate (no acceptable revocation data), for a reason not found in its documented rules; it does accept the unrestricted CRL and refuses the same CRL for a CA certificate, as we do."
+    },
+    {
+      "case": "crl-scope-partition",
+      "path": "signatures[0].indication",
+      "ours": "INDETERMINATE",
+      "dss": "TOTAL-PASSED",
+      "reason": "Known gap (ticket 09): a CRL that names a distribution point (a partition of the issuer's revocations) is refused as unsupported, because matching it against the certificate's CRL distribution points is not implemented (no fixture certificate has that extension yet). DSS 6.5.1 accepts this one although the certificate has no CRL distribution point. Refusing is the safe side: it never turns a revoked certificate into a good one."
+    },
+    {
+      "case": "crl-scope-partition",
+      "path": "signatures[0].subIndication",
+      "ours": "CERTIFICATE_CHAIN_GENERAL_FAILURE",
+      "dss": null,
+      "reason": "Known gap (ticket 09): a CRL that names a distribution point (a partition of the issuer's revocations) is refused as unsupported, because matching it against the certificate's CRL distribution points is not implemented (no fixture certificate has that extension yet). DSS 6.5.1 accepts this one although the certificate has no CRL distribution point. Refusing is the safe side: it never turns a revoked certificate into a good one."
+    },
+    {
+      "case": "crl-scope-partition",
+      "path": "signatures[0].blocks.XCV.indication",
+      "ours": "INDETERMINATE",
+      "dss": "PASSED",
+      "reason": "Known gap (ticket 09): a CRL that names a distribution point (a partition of the issuer's revocations) is refused as unsupported, because matching it against the certificate's CRL distribution points is not implemented (no fixture certificate has that extension yet). DSS 6.5.1 accepts this one although the certificate has no CRL distribution point. Refusing is the safe side: it never turns a revoked certificate into a good one."
+    },
+    {
+      "case": "crl-scope-partition",
+      "path": "signatures[0].blocks.XCV.subIndication",
+      "ours": "CERTIFICATE_CHAIN_GENERAL_FAILURE",
+      "dss": null,
+      "reason": "Known gap (ticket 09): a CRL that names a distribution point (a partition of the issuer's revocations) is refused as unsupported, because matching it against the certificate's CRL distribution points is not implemented (no fixture certificate has that extension yet). DSS 6.5.1 accepts this one although the certificate has no CRL distribution point. Refusing is the safe side: it never turns a revoked certificate into a good one."
     }
   ]
 }

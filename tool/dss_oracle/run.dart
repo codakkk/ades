@@ -69,6 +69,7 @@ Future<void> main(List<String> args) async {
           '-',
           c['policy'] ?? 'default',
           ((c['ocsp'] as List?)?.join(',')) ?? '-',
+          ((c['crl'] as List?)?.join(',')) ?? '-',
         ].join('\t'),
       );
     }
