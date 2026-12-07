@@ -1,17 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ades/ades.dart';
 import 'package:http/http.dart' as http;
 
-/// The TSA answered, but not with a usable HTTP response.
-final class HttpTimestampException implements Exception {
-  const HttpTimestampException(this.message);
-  final String message;
-  @override
-  String toString() => 'HttpTimestampException: $message';
-}
+import 'http_fetch.dart';
 
 /// A [TimestampSource] that POSTs the `TimeStampReq` to an RFC 3161 TSA over
 /// HTTP. It only carries bytes; the core builds the request (with a nonce)
@@ -50,13 +43,13 @@ final class HttpTimestampSource implements TimestampSource {
   Future<Uint8List> timestamp(Uint8List timeStampReq) async {
     final c = client ?? http.Client();
     try {
-      return await _post(c, timeStampReq).timeout(timeout);
+      return await _post(c, timeStampReq);
     } finally {
       if (client == null) c.close();
     }
   }
 
-  Future<Uint8List> _post(http.Client c, Uint8List body) async {
+  Future<Uint8List> _post(http.Client c, Uint8List body) {
     final credentials = base64.encode(
       utf8.encode('$username:${password ?? ''}'),
     );
@@ -68,27 +61,11 @@ final class HttpTimestampSource implements TimestampSource {
         ...headers,
       })
       ..bodyBytes = body;
-    final response = await c.send(request);
-    final length = response.contentLength;
-    final String? refusal;
-    if (response.statusCode < 200 || response.statusCode > 299) {
-      refusal = 'the TSA answered ${response.statusCode}';
-    } else if (length != null && length > maxResponseBytes) {
-      refusal = 'the response is too large';
-    } else {
-      refusal = null;
-    }
-    if (refusal != null) {
-      unawaited(response.stream.listen(null).cancel());
-      throw HttpTimestampException(refusal);
-    }
-    final out = BytesBuilder(copy: false);
-    await for (final chunk in response.stream) {
-      out.add(chunk);
-      if (out.length > maxResponseBytes) {
-        throw const HttpTimestampException('the response is too large');
-      }
-    }
-    return out.takeBytes();
+    return fetchLimited(
+      c,
+      request,
+      timeout: timeout,
+      maxBytes: maxResponseBytes,
+    );
   }
 }

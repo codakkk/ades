@@ -73,7 +73,7 @@ void main() {
     await serve((r, b) => r.response.statusCode = 503);
     await expectLater(
       HttpTimestampSource(url).timestamp(tsq),
-      throwsA(isA<HttpTimestampException>()),
+      throwsA(isA<HttpSourceException>()),
     );
   });
 
@@ -92,7 +92,7 @@ void main() {
     await serve((r, b) => r.response.add(tsr));
     await expectLater(
       HttpTimestampSource(url, maxResponseBytes: 100).timestamp(tsq),
-      throwsA(isA<HttpTimestampException>()),
+      throwsA(isA<HttpSourceException>()),
     );
   });
 
