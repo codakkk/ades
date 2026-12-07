@@ -55,7 +55,33 @@ ValidationReport decideReport(
   final simple = <SimpleSignatureReport>[];
   final detailed = <SignatureDetailedReport>[];
   for (final s in data.signatures) {
-    final d = _decideSignature(data, s, policy, time);
+    SignatureDetailedReport d;
+    var level = SignatureLevel.b;
+    try {
+      d = _decideSignature(data, s, policy, time);
+      level = _achievedLevel(data, s, d);
+    } on Error catch (e) {
+      // Diagnostic data that contradicts itself (a dangling id, say) is
+      // reported, never thrown: validation does not throw.
+      d = SignatureDetailedReport(
+        index: s.index,
+        blocks: [
+          BuildingBlockResult(
+            BuildingBlock.formatChecking,
+            BlockIndication.failed,
+            subIndication: SubIndication.formatFailure,
+            messages: [
+              ValidationMessage(
+                MessageCode.malformedInput,
+                'the diagnostic data is inconsistent: $e',
+              ),
+            ],
+          ),
+        ],
+        indication: Indication.totalFailed,
+        subIndication: SubIndication.formatFailure,
+      );
+    }
     detailed.add(d);
     String? signedBy;
     for (final c in data.certificates) {
@@ -69,7 +95,7 @@ ValidationReport decideReport(
         scope: [if (s.scope != null) s.scope!],
         signedBy: signedBy,
         signingTime: s.signingTime,
-        level: _achievedLevel(data, s, d),
+        level: level,
         bestSignatureTime: d.bestSignatureTime,
         timestamps: [
           for (final t in d.timestamps)
@@ -939,6 +965,7 @@ String? _unacceptable(
   bool nested = false,
 }) {
   if (r.formatFailure != null) return r.formatFailure;
+  if (r.thisUpdate == null) return 'it has no thisUpdate';
   if (r.kind == RevocationKind.crl) return _unacceptableCrl(data, r);
   final status = r.status;
   if (status == null) return 'it does not answer for this certificate';
