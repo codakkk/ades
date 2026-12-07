@@ -154,7 +154,7 @@ SignatureDetailedReport _decideSignature(
   final bestTime = best?.genTime;
 
   final cv = _verifyCryptography(s, policy);
-  var verdict = _judge(data, s, policy, time, cv);
+  var verdict = _judge(data, s, policy, time, cv, bestTime);
   // EN 319 102-1 5.5 (signatures with time): when only the lack of a proof of
   // existence stops the signature (an expired certificate, an algorithm past
   // its expiry), a valid timestamp is that proof: certificates and
@@ -173,6 +173,7 @@ SignatureDetailedReport _decideSignature(
       policy,
       bestTime,
       cv,
+      bestTime,
       atBestSignatureTime: true,
     );
     if (again.indication != Indication.indeterminate ||
@@ -204,7 +205,8 @@ _Verdict _judge(
   SignatureDiagnostic s,
   ValidationPolicy policy,
   DateTime time,
-  BuildingBlockResult cv, {
+  BuildingBlockResult cv,
+  DateTime? bestTime, {
   bool atBestSignatureTime = false,
 }) {
   final xcv = _validateCertificates(
@@ -215,7 +217,7 @@ _Verdict _judge(
     time,
     atBestSignatureTime: atBestSignatureTime,
   );
-  final sav = _validateAcceptance(data, s, policy, time);
+  final sav = _validateAcceptance(data, s, policy, time, bestTime);
   final (indication, sub) = _pick(xcv, cv, sav);
   return (xcv: xcv, sav: sav, indication: indication, sub: sub);
 }
@@ -749,7 +751,9 @@ BuildingBlockResult _validateCertificates(
         ? p.signingCertificateNotExpired
         : p.caCertificateNotExpired;
     b.check(
-      level,
+      isSigningCertificate && atBestSignatureTime
+          ? p.bestSignatureTimeBeforeExpiration
+          : level,
       !time.isAfter(cert.notAfter),
       onFail: indeterminate,
       // As DSS: expired, but revocation data shows it was not revoked.
@@ -857,18 +861,20 @@ RevocationDiagnostic? _checkRevocation(
       '${p.clockSkew == Duration.zero ? '' : ' (clock skew ${p.clockSkew.inSeconds} s)'}',
     );
   }
-  if (best.status == OcspCertStatus.revoked &&
-      !best.revocationTime!.isAfter(time)) {
-    b.fail(
-      indeterminate,
-      isCa ? SubIndication.revokedCaNoPoe : SubIndication.revokedNoPoe,
-      MessageCode.certificateRevoked,
-      '${cert.subject} was revoked on '
-      '${best.revocationTime!.toIso8601String()}'
-      '${best.revocationReason == null ? '' : ' (reason ${best.revocationReason})'}'
-      ' (${best.id})',
-    );
-  }
+  b.check(
+    atBestSignatureTime
+        ? p.revocationTimeAgainstBestSignatureTime
+        : p.notRevoked,
+    best.status != OcspCertStatus.revoked || best.revocationTime!.isAfter(time),
+    onFail: indeterminate,
+    sub: isCa ? SubIndication.revokedCaNoPoe : SubIndication.revokedNoPoe,
+    code: MessageCode.certificateRevoked,
+    text:
+        '${cert.subject} was revoked on '
+        '${best.revocationTime?.toIso8601String()}'
+        '${best.revocationReason == null ? '' : ' (reason ${best.revocationReason})'}'
+        ' (${best.id})',
+  );
   return best;
 }
 
@@ -920,8 +926,11 @@ String? _unacceptable(
         'authorized for OCSP signing';
   }
   final at = r.producedAt!;
-  if (at.isBefore(responder.notBefore.subtract(p.clockSkew)) ||
-      at.isAfter(responder.notAfter.add(p.clockSkew))) {
+  // shortcut: warn and inform accept like ignore, with no message (no block
+  // here to put it in); report them if that is needed.
+  if (p.revocationIssuerNotExpired == ConstraintLevel.fail &&
+      (at.isBefore(responder.notBefore.subtract(p.clockSkew)) ||
+          at.isAfter(responder.notAfter.add(p.clockSkew)))) {
     return 'the responder certificate was not valid when it signed';
   }
   if (!r.responderIsIssuer && !responder.ocspNoCheck) {
@@ -1082,6 +1091,7 @@ BuildingBlockResult _validateAcceptance(
   SignatureDiagnostic s,
   ValidationPolicy p,
   DateTime time,
+  DateTime? bestTime,
 ) {
   final b = _Block(BuildingBlock.signatureAcceptanceValidation);
   const indeterminate = BlockIndication.indeterminate;
@@ -1098,6 +1108,19 @@ BuildingBlockResult _validateAcceptance(
     code: MessageCode.signingTimeMissing,
     text: 'the signature has no signing-time attribute',
   );
+  if (signingTime != null && bestTime != null) {
+    b.check(
+      p.timestampDelay,
+      bestTime.difference(signingTime) <= p.maxTimestampDelay,
+      onFail: indeterminate,
+      sub: sub,
+      code: MessageCode.timestampDelayExceeded,
+      text:
+          'the timestamp is ${bestTime.difference(signingTime).inSeconds} s '
+          'after the claimed signing time, more than '
+          '${p.maxTimestampDelay.inSeconds} s',
+    );
+  }
   if (signingTime != null) {
     b.check(
       p.signingTimeInCertRange,
