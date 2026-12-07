@@ -146,7 +146,7 @@ void main() {
       }
       expect(_verdict(DiagnosticData.fromJson(json), at: validationTime), (
         Indication.indeterminate,
-        SubIndication.outOfBoundsNoPoe,
+        SubIndication.outOfBoundsNotRevoked,
       ));
     });
 

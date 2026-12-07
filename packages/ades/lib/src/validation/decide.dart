@@ -158,11 +158,15 @@ SignatureDetailedReport _decideSignature(
   // EN 319 102-1 5.5 (signatures with time): when only the lack of a proof of
   // existence stops the signature (an expired certificate, an algorithm past
   // its expiry), a valid timestamp is that proof: certificates and
-  // algorithms are judged at the best-signature-time instead.
+  // algorithms are judged at the best-signature-time instead; likewise a
+  // revocation after that time does not touch the signature (5.6.2.4).
   if (bestTime != null &&
       verdict.indication == Indication.indeterminate &&
       (verdict.sub == SubIndication.outOfBoundsNoPoe ||
-          verdict.sub == SubIndication.cryptoConstraintsFailureNoPoe)) {
+          verdict.sub == SubIndication.cryptoConstraintsFailureNoPoe ||
+          verdict.sub == SubIndication.outOfBoundsNotRevoked ||
+          verdict.sub == SubIndication.revokedNoPoe ||
+          verdict.sub == SubIndication.revokedCaNoPoe)) {
     final again = _judge(
       data,
       s,
@@ -708,7 +712,7 @@ BuildingBlockResult _validateCertificates(
       }
     }
 
-    _checkRevocation(
+    final revocation = _checkRevocation(
       b,
       data,
       cert,
@@ -748,7 +752,10 @@ BuildingBlockResult _validateCertificates(
       level,
       !time.isAfter(cert.notAfter),
       onFail: indeterminate,
-      sub: SubIndication.outOfBoundsNoPoe,
+      // As DSS: expired, but revocation data shows it was not revoked.
+      sub: revocation?.status == OcspCertStatus.good
+          ? SubIndication.outOfBoundsNotRevoked
+          : SubIndication.outOfBoundsNoPoe,
       code: MessageCode.certificateExpired,
       text: '${cert.subject} expired on ${cert.notAfter.toIso8601String()}',
     );
@@ -772,8 +779,8 @@ BuildingBlockResult _validateCertificates(
 /// level of `revocationDataAvailable` decides, as in DSS. When [time] is the
 /// best-signature-time ([atBestSignatureTime]) a response must also have been
 /// issued after it (within the clock skew), else it proves nothing about
-/// that moment.
-void _checkRevocation(
+/// that moment. Returns the data used, if any.
+RevocationDiagnostic? _checkRevocation(
   _Block b,
   DiagnosticData data,
   CertificateDiagnostic cert,
@@ -836,7 +843,7 @@ void _checkRevocation(
           : 'no acceptable revocation data for ${cert.subject} '
                 '(${rejected.join('; ')})',
     );
-    return;
+    return null;
   }
   final thisUpdate = best.thisUpdate!;
   if (!isFresh(best)) {
@@ -862,6 +869,7 @@ void _checkRevocation(
       ' (${best.id})',
     );
   }
+  return best;
 }
 
 String _describe(RevocationDiagnostic r) =>

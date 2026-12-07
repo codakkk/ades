@@ -28,8 +28,10 @@ FakeRevocationSource ocspSource({
   List<Object> intermediate = const ['intermediate-good'],
   List<Object> tsa = const ['tsa-good-late'],
   List<Object> responder = const [],
+  List<Object> short = const [],
 }) => FakeRevocationSource({
   _serial('leaf-qsign'): _ocsp(leaf),
+  _serial('leaf-qsign-short'): _ocsp(short),
   _serial('intermediate'): _ocsp(intermediate),
   _serial('tsa'): _ocsp(tsa),
   _serial('ocsp-responder-checked'): _ocsp(responder),
