@@ -1087,6 +1087,31 @@
       "golden": "signatures/ours/rsa2048-qsign-short-bt.p7m.dss-past-short-no-revocation-policy.json",
       "policy": "no-revocation",
       "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-blt-p7m",
+      "signature": "signatures/ours/rsa2048-qsign-blt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-blt.p7m.dss.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-blt-p7m-norev",
+      "signature": "signatures/ours/rsa2048-qsign-blt.p7m",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-blt.p7m.dss-norev.json",
+      "policy": "no-revocation",
+      "validationTime": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "ours-rsa2048-qsign-blt-p7s",
+      "signature": "signatures/ours/rsa2048-qsign-blt.p7s",
+      "content": "content/hello.txt",
+      "anchor": "pki/rsa2048/root.der",
+      "golden": "signatures/ours/rsa2048-qsign-blt.p7s.dss.json",
+      "policy": "default",
+      "validationTime": "2027-06-01T00:00:00Z"
     }
   ]
 }

@@ -69,9 +69,7 @@ ValidationReport decideReport(
         scope: [if (s.scope != null) s.scope!],
         signedBy: signedBy,
         signingTime: s.signingTime,
-        level: d.timestamps.any((t) => t.indication == Indication.totalPassed)
-            ? SignatureLevel.t
-            : SignatureLevel.b,
+        level: _achievedLevel(data, s, d),
         bestSignatureTime: d.bestSignatureTime,
         timestamps: [
           for (final t in d.timestamps)
@@ -90,6 +88,50 @@ ValidationReport decideReport(
     detailed: DetailedReport(simple.isEmpty ? [] : detailed),
     warnings: data.warnings,
   );
+}
+
+/// B-B, B-T or B-LT as far as the material goes (EN 319 122-1): B-LT needs
+/// a valid timestamp, and for its chain and the signer's chain every
+/// certificate below the anchor embedded in the signature, with embedded
+/// revocation data saying good, verified, issued after the timestamp.
+SignatureLevel _achievedLevel(
+  DiagnosticData data,
+  SignatureDiagnostic s,
+  SignatureDetailedReport d,
+) {
+  final source = d.bestSignatureTimeSource;
+  final bst = d.bestSignatureTime;
+  if (source == null) {
+    return d.timestamps.any((t) => t.indication == Indication.totalPassed)
+        ? SignatureLevel.t
+        : SignatureLevel.b;
+  }
+  bool covered(List<String>? chain) {
+    if (chain == null) return false;
+    for (final id in chain) {
+      final cert = data.certificates.firstWhere((c) => c.id == id);
+      if (cert.trustAnchor) continue;
+      // P-n ids are certificates taken from the caller's pool.
+      if (id.startsWith('P-')) return false;
+      final ok = data.revocations.any(
+        (r) =>
+            r.certificateId == id &&
+            r.embedded &&
+            r.formatFailure == null &&
+            r.status == OcspCertStatus.good &&
+            r.signatureCheck == SignatureCheckStatus.verified &&
+            r.thisUpdate != null &&
+            r.thisUpdate!.isAfter(bst!),
+      );
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  final t = s.timestamps.firstWhere((t) => t.id == source);
+  return covered(s.certificateChain) && covered(t.certificateChain)
+      ? SignatureLevel.lt
+      : SignatureLevel.t;
 }
 
 SignatureDetailedReport _decideSignature(

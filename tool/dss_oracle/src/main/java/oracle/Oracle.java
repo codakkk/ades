@@ -200,8 +200,8 @@ public final class Oracle {
     return switch (l.name()) {
       case "CAdES_BASELINE_B", "XAdES_BASELINE_B", "PAdES_BASELINE_B", "JAdES_BASELINE_B" -> "B-B";
       case "CAdES_BASELINE_T", "XAdES_BASELINE_T", "PAdES_BASELINE_T", "JAdES_BASELINE_T" -> "B-T";
-      case "CAdES_BASELINE_LT", "XAdES_BASELINE_LT", "PAdES_BASELINE_LT", "JAdES_BASELINE_LT" -> "B-LT";
-      case "CAdES_BASELINE_LTA", "XAdES_BASELINE_LTA", "PAdES_BASELINE_LTA", "JAdES_BASELINE_LTA" -> "B-LTA";
+      case "CAdES_LT", "CAdES_BASELINE_LT", "XAdES_BASELINE_LT", "PAdES_BASELINE_LT", "JAdES_BASELINE_LT" -> "B-LT";
+      case "CAdES_LTA", "CAdES_BASELINE_LTA", "XAdES_BASELINE_LTA", "PAdES_BASELINE_LTA", "JAdES_BASELINE_LTA" -> "B-LTA";
       default -> l.name();
     };
   }

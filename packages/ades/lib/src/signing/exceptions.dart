@@ -83,6 +83,29 @@ final class TimestampException extends AdesException {
   final Object? cause;
 }
 
+/// Why the long-term material of a B-LT signature could not be completed.
+enum LongTermFailure {
+  /// A chain (the signer's or the TSA's) does not reach a self-signed
+  /// certificate from the credential, the pool and the certificate source.
+  incompleteChain,
+
+  /// No usable revocation data issued after the signature timestamp was
+  /// found for a certificate of the signer's or the TSA's chain (or the
+  /// revocation source failed).
+  missingRevocation,
+}
+
+/// The long-term material for a B-LT signature is incomplete. Nothing was
+/// embedded: no (partial) signature is returned.
+final class LongTermException extends AdesException {
+  const LongTermException(this.reason, super.message, {this.cause});
+
+  final LongTermFailure reason;
+
+  /// What the source threw, when a source failure is the cause.
+  final Object? cause;
+}
+
 /// A signing credential failed while signing. [cause] is what it threw.
 /// (Raised by the one-call sign of ticket 10 and by signing vehicles.)
 final class SigningFailedException extends AdesException {

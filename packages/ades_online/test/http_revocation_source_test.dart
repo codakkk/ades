@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:ades/ades.dart';
 import 'package:ades_online/ades_online.dart';
+import 'package:ades_soft/ades_soft.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -423,6 +424,38 @@ void main() {
         expect(a.subIndication, b.subIndication);
       },
     );
+
+    test('B-LT creation over HTTP validates offline', () async {
+      await responder({
+        'leaf': 'good-late',
+        'intermediate': 'intermediate-good-past',
+        'tsa': 'tsa-good-late',
+      });
+      final p7m = await Cades.sign(
+        document: _file('content/hello.txt'),
+        credential: SoftSigningCredential.fromPkcs12(
+          _file('pki/rsa2048/leaf-qsign.p12'),
+          password: 'test',
+        ),
+        signingTime: DateTime.utc(2026, 6, 1, 12),
+        // The token of the B-T fixtures: signature and nonce are fixed.
+        timestampSource: _Replay(_file('sources/rsa2048-bt.tsr')),
+        timestampNonce: BigInt.parse('1311768467463790320'),
+        revocationSource: HttpRevocationSource(
+          client: client,
+          crl: false,
+          fallbackOcspUrls: [Uri.parse('http://ocsp.example.test/')],
+        ),
+        pool: [_cert('intermediate'), _cert('root')],
+      );
+      // No source: everything validation needs is in the signature.
+      final r = await Validator(
+        trustAnchors: [TrustAnchor.fromDer(root)],
+      ).validate(p7m, validationTime: at);
+      final s = r.simple.signatures.single;
+      expect(s.indication, Indication.totalPassed);
+      expect(s.level, SignatureLevel.lt);
+    });
   });
 }
 
@@ -455,4 +488,11 @@ class _Spy extends http.BaseClient {
       _inner.send(request);
   @override
   void close() => closed = true;
+}
+
+class _Replay implements TimestampSource {
+  _Replay(this.response);
+  final Uint8List response;
+  @override
+  Future<Uint8List> timestamp(Uint8List timeStampReq) async => response;
 }

@@ -88,3 +88,23 @@ Future<SignatureCheckStatus> checkSignerInfoSignature(
     return SignatureCheckStatus.unsupported;
   }
 }
+
+/// Whether [issuer]'s public key verifies the signature on [cert].
+Future<bool> issuedBy(
+  X509Certificate cert,
+  X509Certificate issuer,
+  CryptoProvider crypto,
+) async {
+  final algorithm = SignatureAlgorithm.fromOid(cert.signatureAlgorithmOid);
+  if (algorithm == null) return false;
+  try {
+    return await crypto.verify(
+      algorithm: algorithm,
+      key: issuer.publicKey,
+      message: cert.tbsBytes,
+      signature: cert.signatureValue,
+    );
+  } on Object {
+    return false;
+  }
+}

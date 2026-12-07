@@ -37,11 +37,11 @@ List<RevocationData> embeddedRevocation(CmsSignedData cms) {
       try {
         for (final part in v.sequenceOf('RevocationValues')) {
           if (part.isContext(0)) {
-            for (final crl in part.childrenOf('crlVals')) {
+            for (final crl in _items(part.childrenOf('crlVals'))) {
               out.add(RevocationData(RevocationKind.crl, crl.encoded));
             }
           } else if (part.isContext(1)) {
-            for (final basic in part.childrenOf('ocspVals')) {
+            for (final basic in _items(part.childrenOf('ocspVals'))) {
               out.add(
                 RevocationData(
                   RevocationKind.ocsp,
@@ -57,4 +57,20 @@ List<RevocationData> embeddedRevocation(CmsSignedData cms) {
     }
   }
   return out;
+}
+
+/// The items of a crlVals / ocspVals field. RFC 5126 declares these EXPLICIT
+/// tags, so the real encoding is `[n] { SEQUENCE OF item }` (what DSS and
+/// BouncyCastle write); the implicit form `[n] { item, ... }` is accepted too.
+/// An item (CertificateList, BasicOCSPResponse) has a BIT STRING (the
+/// signature) as its third child; the SEQUENCE OF wrapper does not.
+List<Asn1Element> _items(List<Asn1Element> children) {
+  if (children.length == 1) {
+    final inner = children.single.children;
+    if (inner != null &&
+        !(inner.length >= 3 && inner[2].tag == Asn1Tag.bitString)) {
+      return inner;
+    }
+  }
+  return children;
 }

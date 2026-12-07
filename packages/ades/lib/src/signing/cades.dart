@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../asn1/asn1.dart';
+import '../bytes.dart';
 import '../cms/signed_data.dart';
 import '../crypto/algorithms.dart';
 import '../crypto/crypto_provider.dart';
@@ -15,6 +16,7 @@ import '../timestamp/rfc3161.dart';
 import '../timestamp/token.dart';
 import '../x509/certificate.dart';
 import 'credential.dart';
+import 'long_term.dart';
 import 'exceptions.dart';
 import 'signed_attributes.dart';
 
@@ -230,7 +232,7 @@ abstract final class Cades {
 
   /// One call: [prepareEnveloping] (or [prepareDetached] when [detached]),
   /// the credential's `sign`, then [complete] (with [timestampSource], a
-  /// B-T signature). A failure inside the credential is wrapped in
+  /// B-T signature; with [revocationSource] too, a B-LT one). A failure inside the credential is wrapped in
   /// [SigningFailedException].
   static Future<Uint8List> sign({
     required Uint8List document,
@@ -240,6 +242,10 @@ abstract final class Cades {
     DateTime? signingTime,
     TimestampSource? timestampSource,
     DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    List<X509Certificate> pool = const [],
     CryptoProvider crypto = const DefaultCryptoProvider(),
   }) async {
     final draft = await _prepare(
@@ -266,6 +272,10 @@ abstract final class Cades {
       document: document,
       timestampSource: timestampSource,
       timestampDigest: timestampDigest,
+      timestampNonce: timestampNonce,
+      revocationSource: revocationSource,
+      certificateSource: certificateSource,
+      pool: pool,
       crypto: crypto,
     );
   }
@@ -418,6 +428,15 @@ abstract final class Cades {
   /// matching its signed reference, id-kp-timeStamping). Whether the TSA is
   /// trusted is for validation to say; creation has no trust anchors.
   ///
+  /// With a [revocationSource] as well (it needs the [timestampSource]) the
+  /// result is CAdES-B-LT: the chains of the signer and of the TSA are
+  /// completed (the credential's chain and the token's certificates, then
+  /// [pool], then [certificateSource], which is opt-in: pass it to allow
+  /// AIA lookups), and one revocation answer issued after the timestamp is
+  /// embedded for every certificate of both chains below a self-signed
+  /// one. A leaf-only credential (an Italian CNS card) completes from [pool].
+  /// Throws [LongTermException] when a chain or the data is missing.
+  ///
   /// Throws [DraftMismatchException] when [document] is not the document the
   /// draft was prepared for, when [value] is not in the encoding the
   /// algorithm needs, or when [value] is not a valid signature over the
@@ -431,6 +450,9 @@ abstract final class Cades {
     TimestampSource? timestampSource,
     DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
     BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    List<X509Certificate> pool = const [],
     CryptoProvider crypto = const DefaultCryptoProvider(),
   }) async {
     final alg = draft.signatureAlgorithm;
@@ -441,16 +463,26 @@ abstract final class Cades {
       );
     }
     final (cert, signature) = await _checkValue(draft, value, crypto);
-    final timestamp = timestampSource == null
-        ? null
-        : await _signatureTimestamp(
-            timestampSource,
-            timestampDigest,
-            timestampNonce,
-            Uint8List.fromList(signature.bytes),
-            crypto,
-          );
-    final frame = _frame(draft, cert, signature, document.length, [?timestamp]);
+    final extra = await _unsigned(
+      draft,
+      cert,
+      signature,
+      timestampSource,
+      timestampDigest,
+      timestampNonce,
+      revocationSource,
+      certificateSource,
+      pool,
+      crypto,
+    );
+    final frame = _frame(
+      draft,
+      cert,
+      signature,
+      document.length,
+      extra.attributes,
+      extra.certificates,
+    );
     final withDocument = draft.kind == SignatureDraftKind.cadesEnveloping;
     final out = Uint8List(
       frame.prefix.length +
@@ -474,7 +506,9 @@ abstract final class Cades {
   ///
   /// Definite lengths need the size up front: [documentLength] must be the
   /// exact number of bytes [document] yields. The signature [value] is
-  /// verified before the first byte is emitted. The document itself can only
+  /// verified before the first byte is emitted. The timestamp and long-term
+  /// parameters are those of [complete]; the signature timestamp and the
+  /// revocation data are gathered before the first byte too. The document itself can only
   /// be checked as it flows: if it does not match the draft (digest or
   /// length), the stream ends with a [DraftMismatchException] before the
   /// final bytes are emitted, so the output is truncated and must be
@@ -484,6 +518,12 @@ abstract final class Cades {
     required SignatureValue value,
     required Stream<List<int>> document,
     required int documentLength,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    List<X509Certificate> pool = const [],
     CryptoProvider crypto = const DefaultCryptoProvider(),
   }) async* {
     if (documentLength < 0) {
@@ -495,7 +535,26 @@ abstract final class Cades {
       );
     }
     final (cert, signature) = await _checkValue(draft, value, crypto);
-    final frame = _frame(draft, cert, signature, documentLength);
+    final extra = await _unsigned(
+      draft,
+      cert,
+      signature,
+      timestampSource,
+      timestampDigest,
+      timestampNonce,
+      revocationSource,
+      certificateSource,
+      pool,
+      crypto,
+    );
+    final frame = _frame(
+      draft,
+      cert,
+      signature,
+      documentLength,
+      extra.attributes,
+      extra.certificates,
+    );
     final digester = StreamDigester(crypto, draft.signatureAlgorithm.digest);
     var count = 0;
     var finished = false;
@@ -528,9 +587,67 @@ abstract final class Cades {
     }
   }
 
+  /// The unsigned attributes and extra certificates of the signature: the
+  /// timestamp (B-T) and the long-term material (B-LT), as asked.
+  static Future<({List<Asn1Element> attributes, List<Uint8List> certificates})>
+  _unsigned(
+    SignatureDraft draft,
+    X509Certificate cert,
+    SignatureValue signature,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    List<X509Certificate> pool,
+    CryptoProvider crypto,
+  ) async {
+    if (timestampSource == null) {
+      if (revocationSource != null) {
+        throw ArgumentError.value(
+          revocationSource,
+          'revocationSource',
+          'B-LT needs a timestampSource',
+        );
+      }
+      return (
+        attributes: const <Asn1Element>[],
+        certificates: const <Uint8List>[],
+      );
+    }
+    final (attribute, seen) = await _signatureTimestamp(
+      timestampSource,
+      timestampDigest,
+      timestampNonce,
+      Uint8List.fromList(signature.bytes),
+      crypto,
+    );
+    if (revocationSource == null) {
+      return (attributes: [attribute], certificates: const <Uint8List>[]);
+    }
+    final material = await gatherLongTermMaterial(
+      signer: cert,
+      tsa: seen.tsaCertificate!,
+      embedded: [
+        for (final c in draft.chain) X509Certificate.parse(c),
+        ...seen.certificates,
+      ],
+      tokenCertificates: seen.certificates,
+      pool: pool,
+      certificateSource: certificateSource,
+      revocation: revocationSource,
+      genTime: seen.tst!.genTime,
+      crypto: crypto,
+    );
+    return (
+      attributes: [attribute, material.revocationValues],
+      certificates: material.certificates,
+    );
+  }
+
   /// Asks [source] to timestamp [signature], checks the token and returns the
-  /// unsigned attribute that carries it.
-  static Future<Asn1Element> _signatureTimestamp(
+  /// unsigned attribute that carries it, and what was seen in the token.
+  static Future<(Asn1Element, TokenInspection)> _signatureTimestamp(
     TimestampSource source,
     DigestAlgorithm digest,
     BigInt? nonce,
@@ -615,10 +732,13 @@ abstract final class Cades {
         'the timeStamping key usage',
       );
     }
-    return Asn1Element.sequence([
-      Asn1Element.oid(TimestampOids.signatureTimeStampToken),
-      Asn1Element.setOf([decodeDer(token)]),
-    ]);
+    return (
+      Asn1Element.sequence([
+        Asn1Element.oid(TimestampOids.signatureTimeStampToken),
+        Asn1Element.setOf([decodeDer(token)]),
+      ]),
+      seen,
+    );
   }
 
   /// A positive 63-bit nonce.
@@ -732,6 +852,7 @@ BigInt _bigInt(List<int> bytes) {
   SignatureValue value,
   int documentLength, [
   List<Asn1Element> unsignedAttributes = const [],
+  List<Uint8List> extraCertificates = const [],
 ]) {
   const contextAttrs = Asn1Tag(Asn1Class.contextSpecific, true, 0);
   final digestAlgorithm = Asn1Element.sequence([
@@ -761,7 +882,16 @@ BigInt _bigInt(List<int> bytes) {
       ),
   ]);
   final certs = [
-    for (final der in [draft.signingCertificate, ...draft.chain])
+    for (final der in [
+      draft.signingCertificate,
+      ...draft.chain,
+      for (final e in extraCertificates)
+        if (![
+          draft.signingCertificate,
+          ...draft.chain,
+        ].any((d) => bytesEqual(d, e)))
+          e,
+    ])
       decodeDer(der),
   ]..sort((a, b) => compareSetOfEncodings(a.encoded, b.encoded));
   final enveloping = draft.kind == SignatureDraftKind.cadesEnveloping;

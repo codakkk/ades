@@ -29,13 +29,19 @@ final class BuildingBlockResult {
 }
 
 /// The level of a signature as far as validation can tell (ETSI EN 319 122-1
-/// baseline levels). Further levels (B-LT, B-LTA) come with later tickets.
+/// baseline levels). B-LTA comes with a later ticket.
 enum SignatureLevel {
   /// B-B: no valid signature timestamp.
   b('B-B'),
 
   /// B-T: at least one valid signature timestamp.
-  t('B-T');
+  t('B-T'),
+
+  /// B-LT: B-T, and the signer's chain and the chain of the best
+  /// signature timestamp are in the signature, each certificate below the
+  /// anchor with revocation data in the signature that was issued after that
+  /// timestamp and verifies (used offline, no source needed).
+  lt('B-LT');
 
   const SignatureLevel(this.etsi);
 

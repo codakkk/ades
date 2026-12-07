@@ -362,6 +362,7 @@ Future<SignatureDiagnostic> _collectSignature(
         certDiags,
         trustAnchors,
         pool,
+        certs,
         crypto,
       ),
     );
@@ -397,6 +398,7 @@ Future<TimestampDiagnostic> _collectTimestamp(
   List<CertificateDiagnostic> certDiags,
   List<TrustAnchor> trustAnchors,
   List<X509Certificate> pool,
+  List<X509Certificate> signatureCertificates,
   CryptoProvider crypto,
 ) async {
   final seen = await TokenInspection.inspect(token, signatureValue, crypto);
@@ -420,7 +422,8 @@ Future<TimestampDiagnostic> _collectTimestamp(
     tsaId = certDiags[idx].id;
     chain = await _buildPath(
       tsa,
-      seen.certificates,
+      // A B-LT signature carries the part of the TSA chain its token lacks.
+      [...seen.certificates, ...signatureCertificates],
       certDiags,
       trustAnchors,
       pool,
@@ -729,7 +732,7 @@ Future<RevocationDiagnostic> _inspectOcsp(
     var delegated = false;
     if (responder != null) {
       isIssuer = bytesEqual(responder.der, issuer.der);
-      delegated = !isIssuer && await _issuedBy(responder, issuer, crypto);
+      delegated = !isIssuer && await issuedBy(responder, issuer, crypto);
       var idx = certDiags.indexWhere((d) => bytesEqual(d.der, responder!.der));
       if (idx < 0) {
         certDiags.add(
@@ -848,7 +851,7 @@ Future<List<String>?> _buildPath(
       if (!bytesEqual(cand.subjectDer, cur.issuerDer)) continue;
       if (path.any((p) => bytesEqual(p.der, cand.der))) continue;
       if (budget-- <= 0) return null;
-      if (!await _issuedBy(cur, cand, crypto)) continue;
+      if (!await issuedBy(cur, cand, crypto)) continue;
       final found = await extend([...path, cand]);
       if (found != null) return found;
     }
@@ -869,24 +872,4 @@ Future<List<String>?> _buildPath(
     ids.add(certDiags[idx].id);
   }
   return ids;
-}
-
-/// Whether [issuer]'s public key verifies the signature on [cert].
-Future<bool> _issuedBy(
-  X509Certificate cert,
-  X509Certificate issuer,
-  CryptoProvider crypto,
-) async {
-  final algorithm = SignatureAlgorithm.fromOid(cert.signatureAlgorithmOid);
-  if (algorithm == null) return false;
-  try {
-    return await crypto.verify(
-      algorithm: algorithm,
-      key: issuer.publicKey,
-      message: cert.tbsBytes,
-      signature: cert.signatureValue,
-    );
-  } on Object {
-    return false;
-  }
 }
