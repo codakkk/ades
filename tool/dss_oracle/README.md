@@ -4,7 +4,7 @@ A thin Java CLI (`src/main/java/oracle/Oracle.java`) over the **pinned DSS relea
 
 ## Run
 
-Needs only Docker (no host Maven or JDK):
+Needs only Docker (no host Maven or JDK). The Docker engine must be able to bind-mount the repo and the system temp folder; if yours cannot (some VM-based setups mount only selected folders), point it at one that can, e.g. `DOCKER_CONTEXT=<context>`, and set `TMPDIR` to a folder inside the repo that git ignores:
 
 ```
 dart run tool/dss_oracle/run.dart            # regenerate every golden in place
