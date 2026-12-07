@@ -66,6 +66,7 @@ final class X509Certificate {
     required this.notBefore,
     required this.notAfter,
     required this.publicKey,
+    required this.publicKeyBytes,
     required this.extensions,
     required this.signatureValue,
     required this.keyUsage,
@@ -133,6 +134,7 @@ final class X509Certificate {
       notBefore: parseAsn1Time(validity[0], 'notBefore'),
       notAfter: parseAsn1Time(validity[1], 'notAfter'),
       publicKey: _parsePublicKey(spki),
+      publicKeyBytes: spki[1].asBitString.bytes,
       extensions: List.unmodifiable(extensions),
       signatureValue: top[2].asBitString.bytes,
       keyUsage: _parseKeyUsage(extensions),
@@ -161,6 +163,10 @@ final class X509Certificate {
   final DateTime notBefore;
   final DateTime notAfter;
   final PublicKey publicKey;
+
+  /// The subjectPublicKey BIT STRING content (what the key hash of an OCSP
+  /// responder identifier and of a CertID is computed over).
+  final Uint8List publicKeyBytes;
   final List<X509Extension> extensions;
   final Uint8List signatureValue;
 

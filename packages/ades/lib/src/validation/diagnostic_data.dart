@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:json_annotation/json_annotation.dart';
 
 import '../crypto/algorithms.dart';
+import '../sources/sources.dart' show RevocationKind;
 import '../x509/certificate.dart' show BasicConstraints, KeyUsageFlag;
 import 'indication.dart';
 import 'json_converters.dart';
@@ -66,6 +67,7 @@ final class CertificateDiagnostic {
     required this.keyUsage,
     required this.basicConstraints,
     this.extendedKeyUsage,
+    this.ocspNoCheck = false,
     required this.signatureAlgorithmOid,
     required this.publicKeyAlgorithm,
     required this.publicKeySize,
@@ -101,6 +103,9 @@ final class CertificateDiagnostic {
 
   /// OIDs of the extendedKeyUsage extension; null when it is absent.
   final List<String>? extendedKeyUsage;
+
+  /// The certificate carries `id-pkix-ocsp-nocheck` (RFC 6960 4.2.2.2.1).
+  final bool ocspNoCheck;
 
   /// OID of the algorithm its issuer signed it with.
   final String signatureAlgorithmOid;
@@ -223,6 +228,85 @@ final class TimestampDiagnostic {
   final List<String>? certificateChain;
 }
 
+/// The status an OCSP response gives a certificate (RFC 6960 4.2.1).
+enum OcspCertStatus { good, revoked, unknown }
+
+/// Facts about one piece of revocation data fetched for one certificate (an
+/// OCSP response; CRLs follow), gathered without any judgement: whether it
+/// is acceptable, authorized or fresh is decide's.
+@JsonSerializable()
+final class RevocationDiagnostic {
+  const RevocationDiagnostic({
+    required this.id,
+    required this.kind,
+    required this.der,
+    required this.certificateId,
+    this.formatFailure,
+    this.producedAt,
+    this.thisUpdate,
+    this.nextUpdate,
+    this.status,
+    this.revocationTime,
+    this.revocationReason,
+    this.signatureCheck,
+    this.responderCertificateId,
+    this.responderIsIssuer = false,
+    this.responderIssuedByIssuer = false,
+  });
+
+  factory RevocationDiagnostic.fromJson(Map<String, dynamic> json) =>
+      _$RevocationDiagnosticFromJson(json);
+
+  Map<String, dynamic> toJson() => _$RevocationDiagnosticToJson(this);
+
+  /// Stable id within this diagnostic data, e.g. `R-0`.
+  final String id;
+  final RevocationKind kind;
+
+  /// The data as the source returned it.
+  @BytesConverter()
+  final Uint8List der;
+
+  /// Id (into [DiagnosticData.certificates]) of the certificate it was
+  /// fetched for.
+  final String certificateId;
+
+  /// Set when it could not be read, or is no usable answer (an OCSP
+  /// response whose status is not successful); the other facts are then
+  /// absent.
+  final String? formatFailure;
+
+  /// OCSP `producedAt`, and `thisUpdate` / `nextUpdate` of the answer about
+  /// [certificateId] (UTC).
+  final DateTime? producedAt;
+  final DateTime? thisUpdate;
+  final DateTime? nextUpdate;
+
+  /// The status the response gives [certificateId]; null when the response
+  /// says nothing about that certificate (no `CertID` matches it and its
+  /// issuer).
+  final OcspCertStatus? status;
+  final DateTime? revocationTime;
+
+  /// CRLReason value (RFC 5280 5.3.1) of a revoked certificate.
+  final int? revocationReason;
+
+  /// The response signature checked against the responder certificate; null
+  /// when no responder certificate was found.
+  final SignatureCheckStatus? signatureCheck;
+
+  /// Id of the certificate that signed the response, if found (embedded in
+  /// the response, or the issuer itself).
+  final String? responderCertificateId;
+
+  /// The responder certificate is the issuer of [certificateId].
+  final bool responderIsIssuer;
+
+  /// The issuer's key verifies the signature on the responder certificate
+  /// (a delegated responder, RFC 6960 4.2.2.2).
+  final bool responderIssuedByIssuer;
+}
+
 /// Facts about one signature (one CMS SignerInfo).
 @JsonSerializable()
 final class SignatureDiagnostic {
@@ -299,7 +383,8 @@ final class SignatureDiagnostic {
 /// Serializes to JSON (bytes as base64, times as ISO 8601 UTC) so any
 /// validation can be reproduced from one file (ADR-0007).
 ///
-/// Extension point: revocation facts (later tickets).
+/// Revocation data is gathered from the revocation source, if any
+/// ([revocations]); CRLs and data embedded in the signature follow.
 @JsonSerializable()
 final class DiagnosticData {
   const DiagnosticData({
@@ -307,6 +392,7 @@ final class DiagnosticData {
     required this.certificates,
     required this.signatures,
     this.warnings = const [],
+    this.revocations = const [],
   });
 
   factory DiagnosticData.fromJson(Map<String, dynamic> json) =>
@@ -322,4 +408,8 @@ final class DiagnosticData {
   /// Non-DER forms found outside the signed attributes; they never change an
   /// indication (ADR-0004).
   final List<ValidationWarning> warnings;
+
+  /// Revocation data fetched for the certificates of the signatures' and
+  /// timestamps' paths, each tied to the certificate it concerns.
+  final List<RevocationDiagnostic> revocations;
 }

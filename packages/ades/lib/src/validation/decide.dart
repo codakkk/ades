@@ -1,4 +1,6 @@
 import '../crypto/algorithms.dart';
+import '../ocsp/ocsp.dart' show OcspOids;
+import '../sources/sources.dart' show RevocationKind;
 import '../timestamp/rfc3161.dart' show TimestampOids;
 import '../x509/certificate.dart' show KeyUsageFlag;
 import 'cryptographic_constraints.dart';
@@ -161,7 +163,14 @@ SignatureDetailedReport _decideSignature(
       verdict.indication == Indication.indeterminate &&
       (verdict.sub == SubIndication.outOfBoundsNoPoe ||
           verdict.sub == SubIndication.cryptoConstraintsFailureNoPoe)) {
-    final again = _judge(data, s, policy, bestTime, cv);
+    final again = _judge(
+      data,
+      s,
+      policy,
+      bestTime,
+      cv,
+      atBestSignatureTime: true,
+    );
     if (again.indication != Indication.indeterminate ||
         again.sub != verdict.sub) {
       verdict = again;
@@ -191,14 +200,16 @@ _Verdict _judge(
   SignatureDiagnostic s,
   ValidationPolicy policy,
   DateTime time,
-  BuildingBlockResult cv,
-) {
+  BuildingBlockResult cv, {
+  bool atBestSignatureTime = false,
+}) {
   final xcv = _validateCertificates(
     data,
     s.certificateChain,
     s.signingCertificateId!,
     policy,
     time,
+    atBestSignatureTime: atBestSignatureTime,
   );
   final sav = _validateAcceptance(data, s, policy, time);
   final (indication, sub) = _pick(xcv, cv, sav);
@@ -593,6 +604,7 @@ BuildingBlockResult _validateCertificates(
   ValidationPolicy p,
   DateTime time, {
   bool timestamp = false,
+  bool atBestSignatureTime = false,
 }) {
   final b = _Block(BuildingBlock.x509CertificateValidation);
   const indeterminate = BlockIndication.indeterminate;
@@ -696,13 +708,14 @@ BuildingBlockResult _validateCertificates(
       }
     }
 
-    b.check(
-      p.revocationDataAvailable,
-      false,
-      onFail: indeterminate,
-      sub: generalFailure,
-      code: MessageCode.revocationNotChecked,
-      text: 'no revocation data was checked for ${cert.subject}',
+    _checkRevocation(
+      b,
+      data,
+      cert,
+      p,
+      time,
+      isCa: !isSigningCertificate,
+      atBestSignatureTime: atBestSignatureTime,
     );
 
     // The certificate's signature was made by its issuer's key.
@@ -749,6 +762,147 @@ BuildingBlockResult _validateCertificates(
     );
   }
   return b.build();
+}
+
+/// Revocation of one certificate at [time] (EN 319 102-1 5.2.6): picks the
+/// acceptable OCSP response with the latest `thisUpdate`, then judges its
+/// freshness and the status it gives. Without an acceptable response the
+/// level of `revocationDataAvailable` decides, as in DSS. When [time] is the
+/// best-signature-time ([atBestSignatureTime]) a response must also have been
+/// issued after it (within the clock skew), else it proves nothing about
+/// that moment.
+void _checkRevocation(
+  _Block b,
+  DiagnosticData data,
+  CertificateDiagnostic cert,
+  ValidationPolicy p,
+  DateTime time, {
+  required bool isCa,
+  required bool atBestSignatureTime,
+}) {
+  const indeterminate = BlockIndication.indeterminate;
+  final candidates = [
+    for (final r in data.revocations)
+      if (r.certificateId == cert.id && r.kind == RevocationKind.ocsp) r,
+  ];
+  RevocationDiagnostic? best;
+  final rejected = <String>[];
+  for (final r in candidates) {
+    final why = _unacceptable(data, r, p);
+    if (why != null) {
+      rejected.add('${r.id}: $why');
+    } else if (best == null || r.thisUpdate!.isAfter(best.thisUpdate!)) {
+      best = r;
+    }
+  }
+  if (best == null) {
+    b.check(
+      p.revocationDataAvailable,
+      false,
+      onFail: indeterminate,
+      sub: SubIndication.certificateChainGeneralFailure,
+      code: candidates.isEmpty
+          ? MessageCode.revocationNotChecked
+          : MessageCode.revocationNotAcceptable,
+      text: candidates.isEmpty
+          ? 'no revocation data was checked for ${cert.subject}'
+          : 'no acceptable revocation data for ${cert.subject} '
+                '(${rejected.join('; ')})',
+    );
+    return;
+  }
+  final thisUpdate = best.thisUpdate!;
+  final max = p.maxFreshness;
+  final fresh = max != null
+      ? time.difference(thisUpdate) <= max + p.clockSkew
+      : !atBestSignatureTime || !thisUpdate.add(p.clockSkew).isBefore(time);
+  if (!fresh) {
+    b.fail(
+      indeterminate,
+      SubIndication.tryLater,
+      MessageCode.revocationNotFresh,
+      'the revocation data ${best.id} for ${cert.subject} was issued '
+      '${thisUpdate.toIso8601String()}, '
+      '${max != null ? 'older than ${max.inSeconds} s' : 'before the best-signature-time'}'
+      '${p.clockSkew == Duration.zero ? '' : ' (clock skew ${p.clockSkew.inSeconds} s)'}',
+    );
+  }
+  if (best.status == OcspCertStatus.revoked &&
+      !best.revocationTime!.isAfter(time)) {
+    b.fail(
+      indeterminate,
+      isCa ? SubIndication.revokedCaNoPoe : SubIndication.revokedNoPoe,
+      MessageCode.certificateRevoked,
+      '${cert.subject} was revoked on '
+      '${best.revocationTime!.toIso8601String()}'
+      '${best.revocationReason == null ? '' : ' (reason ${best.revocationReason})'}'
+      ' (${best.id})',
+    );
+  }
+}
+
+/// Why [r] cannot be used as the revocation data of its certificate (null
+/// when it can): readable, a successful answer about this very certificate
+/// and issuer that is not "unknown", signed by an authorized responder whose
+/// certificate was valid when it signed (RFC 6960 4.2.2.2). A delegated
+/// responder without `id-pkix-ocsp-nocheck` must itself be shown not revoked
+/// by its issuer (4.2.2.2.1). Unlike DSS, a responder revoked before it
+/// produced the response is refused.
+String? _unacceptable(
+  DiagnosticData data,
+  RevocationDiagnostic r,
+  ValidationPolicy p, {
+  bool nested = false,
+}) {
+  if (r.formatFailure != null) return r.formatFailure;
+  final status = r.status;
+  if (status == null) return 'it does not answer for this certificate';
+  if (status == OcspCertStatus.unknown) {
+    return 'the responder does not know this certificate';
+  }
+  final responderId = r.responderCertificateId;
+  if (responderId == null) return 'the responder certificate was not found';
+  switch (r.signatureCheck) {
+    case SignatureCheckStatus.verified:
+      break;
+    case SignatureCheckStatus.invalid:
+      return 'the response signature does not verify';
+    case SignatureCheckStatus.unsupported || null:
+      return 'the response signature algorithm is not supported';
+  }
+  final responder = data.certificates.firstWhere((c) => c.id == responderId);
+  final authorized =
+      r.responderIsIssuer ||
+      r.responderIssuedByIssuer &&
+          responder.extendedKeyUsage?.contains(
+                OcspOids.keyPurposeOcspSigning,
+              ) ==
+              true;
+  if (!authorized) {
+    return 'the responder is neither the issuer nor a certificate it '
+        'authorized for OCSP signing';
+  }
+  final at = r.producedAt!;
+  if (at.isBefore(responder.notBefore.subtract(p.clockSkew)) ||
+      at.isAfter(responder.notAfter.add(p.clockSkew))) {
+    return 'the responder certificate was not valid when it signed';
+  }
+  if (!r.responderIsIssuer && !responder.ocspNoCheck) {
+    if (nested) return 'a responder cannot vouch for its own status';
+    final proven = data.revocations.any(
+      (x) =>
+          x.certificateId == responderId &&
+          x.responderIsIssuer &&
+          _unacceptable(data, x, p, nested: true) == null &&
+          (x.status == OcspCertStatus.good ||
+              x.revocationTime!.isAfter(r.producedAt!)),
+    );
+    if (!proven) {
+      return 'the delegated responder has no id-pkix-ocsp-nocheck and its own '
+          'status is not shown good';
+    }
+  }
+  return null;
 }
 
 /// Turns [findings] into checks at the policy's cryptographic levels. Both

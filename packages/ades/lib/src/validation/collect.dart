@@ -8,6 +8,8 @@ import '../crypto/algorithms.dart';
 import '../crypto/crypto_provider.dart';
 import '../crypto/public_key.dart';
 import '../crypto/stream_digester.dart';
+import '../ocsp/ocsp.dart';
+import '../sources/sources.dart';
 import '../timestamp/rfc3161.dart';
 import '../timestamp/token.dart';
 import '../x509/certificate.dart';
@@ -26,12 +28,14 @@ Future<DiagnosticData> collectDiagnosticData(
   required List<TrustAnchor> trustAnchors,
   List<X509Certificate> pool = const [],
   Uint8List? detachedContent,
+  RevocationSource? revocationSource,
 }) => _collect(
   () async => CmsSignedData.parse(bytes),
   detachedContent: detachedContent,
   crypto: crypto,
   trustAnchors: trustAnchors,
   pool: pool,
+  revocationSource: revocationSource,
 );
 
 /// Like [collectDiagnosticData] for a stream: the encapsulated content is
@@ -42,6 +46,7 @@ Future<DiagnosticData> collectDiagnosticDataStream(
   required List<TrustAnchor> trustAnchors,
   List<X509Certificate> pool = const [],
   Stream<List<int>>? detachedContent,
+  RevocationSource? revocationSource,
 }) => _collect(
   () => CmsSignedData.parseStream(input, crypto: crypto),
   detachedContent: null,
@@ -49,6 +54,7 @@ Future<DiagnosticData> collectDiagnosticDataStream(
   crypto: crypto,
   trustAnchors: trustAnchors,
   pool: pool,
+  revocationSource: revocationSource,
 );
 
 Future<DiagnosticData> _collect(
@@ -58,6 +64,7 @@ Future<DiagnosticData> _collect(
   required List<X509Certificate> pool,
   required Uint8List? detachedContent,
   Stream<List<int>>? detachedStream,
+  RevocationSource? revocationSource,
 }) async {
   final CmsSignedData cms;
   try {
@@ -112,11 +119,21 @@ Future<DiagnosticData> _collect(
       ),
     );
   }
+  final revocations = revocationSource == null
+      ? const <RevocationDiagnostic>[]
+      : await _collectRevocation(
+          revocationSource,
+          signatures,
+          certDiags,
+          trustAnchors,
+          crypto,
+        );
   return DiagnosticData(
     formatFailure: null,
     certificates: List.unmodifiable(certDiags),
     signatures: List.unmodifiable(signatures),
     warnings: List.unmodifiable([for (final d in cms.deviations) _warning(d)]),
+    revocations: List.unmodifiable(revocations),
   );
 }
 
@@ -421,6 +438,198 @@ Future<TimestampDiagnostic> _collectTimestamp(
   );
 }
 
+/// Asks [source] for revocation data about every certificate of every path
+/// (signatures and timestamps) that is not a trust anchor, and reads what it
+/// returns. A source that fails is treated as having nothing. A delegated
+/// responder without `id-pkix-ocsp-nocheck` must itself be proven not
+/// revoked (RFC 6960 4.2.2.2.1), so its status is asked for as well, once:
+/// that answer must come from its issuer directly.
+Future<List<RevocationDiagnostic>> _collectRevocation(
+  RevocationSource source,
+  List<SignatureDiagnostic> signatures,
+  List<CertificateDiagnostic> certDiags,
+  List<TrustAnchor> trustAnchors,
+  CryptoProvider crypto,
+) async {
+  final queue = <(String, String, bool)>[]; // certificate, issuer, responder
+  for (final chain in [
+    for (final s in signatures) ...[
+      s.certificateChain,
+      for (final t in s.timestamps) t.certificateChain,
+    ],
+  ]) {
+    if (chain == null) continue;
+    for (var k = 0; k + 1 < chain.length; k++) {
+      final id = chain[k];
+      if (certDiags.firstWhere((d) => d.id == id).trustAnchor) continue;
+      if (!queue.any((q) => q.$1 == id)) queue.add((id, chain[k + 1], false));
+    }
+  }
+  final out = <RevocationDiagnostic>[];
+  for (var q = 0; q < queue.length; q++) {
+    final (certId, issuerId, isResponder) = queue[q];
+    final cert = X509Certificate.parse(
+      certDiags.firstWhere((d) => d.id == certId).der,
+    );
+    final issuer = X509Certificate.parse(
+      certDiags.firstWhere((d) => d.id == issuerId).der,
+    );
+    final List<RevocationData> data;
+    try {
+      data = await source.fetch(
+        RevocationRequest(certificate: cert, issuer: issuer),
+      );
+    } on Object {
+      continue;
+    }
+    for (final d in data) {
+      if (d.kind != RevocationKind.ocsp) continue;
+      final r = await _inspectOcsp(
+        'R-${out.length}',
+        d.der,
+        certId,
+        cert,
+        issuer,
+        certDiags,
+        trustAnchors,
+        crypto,
+      );
+      out.add(r);
+      final responderId = r.responderCertificateId;
+      if (!isResponder &&
+          responderId != null &&
+          r.responderIssuedByIssuer &&
+          !certDiags.firstWhere((c) => c.id == responderId).ocspNoCheck &&
+          !queue.any((e) => e.$1 == responderId)) {
+        queue.add((responderId, issuerId, true));
+      }
+    }
+  }
+  return out;
+}
+
+/// Reads one DER OCSP response about [cert] (issued by [issuer]) and checks
+/// its signature against the responder certificate. Never throws.
+Future<RevocationDiagnostic> _inspectOcsp(
+  String id,
+  Uint8List der,
+  String certId,
+  X509Certificate cert,
+  X509Certificate issuer,
+  List<CertificateDiagnostic> certDiags,
+  List<TrustAnchor> trustAnchors,
+  CryptoProvider crypto,
+) async {
+  RevocationDiagnostic unusable(String why) => RevocationDiagnostic(
+    id: id,
+    kind: RevocationKind.ocsp,
+    der: der,
+    certificateId: certId,
+    formatFailure: why,
+  );
+  try {
+    final OcspResponse response;
+    try {
+      response = OcspResponse.parse(der);
+    } on FormatException catch (e) {
+      return unusable(e.message);
+    }
+    final basic = response.basic;
+    if (!response.successful || basic == null) {
+      return unusable(
+        'the OCSP responder did not answer (status ${response.status})',
+      );
+    }
+    // The single response about this certificate: same serial, same issuer
+    // (name hash and key hash under the response's own hash algorithm).
+    OcspSingleResponse? single;
+    for (final r in basic.responses) {
+      final alg = DigestAlgorithm.fromOid(r.certId.hashAlgorithmOid);
+      if (alg == null || r.certId.serialNumber != cert.serialNumber) continue;
+      if (bytesEqual(
+            await crypto.digest(alg, cert.issuerDer),
+            r.certId.issuerNameHash,
+          ) &&
+          bytesEqual(
+            await crypto.digest(alg, issuer.publicKeyBytes),
+            r.certId.issuerKeyHash,
+          )) {
+        single = r;
+        break;
+      }
+    }
+    // The responder: named by the response, among the certificates it
+    // carries and the issuer itself.
+    X509Certificate? responder;
+    for (final c in [...basic.certificates, issuer]) {
+      final byName = basic.responderId.nameDer;
+      final byKey = basic.responderId.keyHash;
+      if (byName != null && bytesEqual(c.subjectDer, byName) ||
+          byKey != null &&
+              bytesEqual(
+                await crypto.digest(DigestAlgorithm.sha1, c.publicKeyBytes),
+                byKey,
+              )) {
+        responder = c;
+        break;
+      }
+    }
+    SignatureCheckStatus? check;
+    String? responderId;
+    var isIssuer = false;
+    var delegated = false;
+    if (responder != null) {
+      isIssuer = bytesEqual(responder.der, issuer.der);
+      delegated = !isIssuer && await _issuedBy(responder, issuer, crypto);
+      var idx = certDiags.indexWhere((d) => bytesEqual(d.der, responder!.der));
+      if (idx < 0) {
+        certDiags.add(
+          _certDiag('C-${certDiags.length}', responder, trustAnchors),
+        );
+        idx = certDiags.length - 1;
+      }
+      responderId = certDiags[idx].id;
+      final algorithm = SignatureAlgorithm.fromOid(basic.signatureAlgorithmOid);
+      if (algorithm == null) {
+        check = SignatureCheckStatus.unsupported;
+      } else {
+        try {
+          check =
+              await crypto.verify(
+                algorithm: algorithm,
+                key: responder.publicKey,
+                message: basic.tbsBytes,
+                signature: basic.signature,
+              )
+              ? SignatureCheckStatus.verified
+              : SignatureCheckStatus.invalid;
+        } on UnsupportedAlgorithmException {
+          check = SignatureCheckStatus.unsupported;
+        }
+      }
+    }
+    return RevocationDiagnostic(
+      id: id,
+      kind: RevocationKind.ocsp,
+      der: der,
+      certificateId: certId,
+      producedAt: basic.producedAt,
+      thisUpdate: single?.thisUpdate,
+      nextUpdate: single?.nextUpdate,
+      status: single?.status,
+      revocationTime: single?.revocationTime,
+      revocationReason: single?.revocationReason,
+      signatureCheck: check,
+      responderCertificateId: responderId,
+      responderIsIssuer: isIssuer,
+      responderIssuedByIssuer: delegated,
+    );
+  } on Object catch (e) {
+    // Hostile input must never escape as an exception.
+    return unusable('unreadable OCSP response: $e');
+  }
+}
+
 CertificateDiagnostic _certDiag(
   String id,
   X509Certificate c,
@@ -437,6 +646,7 @@ CertificateDiagnostic _certDiag(
   keyUsage: c.keyUsage,
   basicConstraints: c.basicConstraints,
   extendedKeyUsage: c.extendedKeyUsage,
+  ocspNoCheck: c.extensions.any((e) => e.oid == OcspOids.noCheck),
   signatureAlgorithmOid: c.signatureAlgorithmOid,
   publicKeyAlgorithm: switch (c.publicKey) {
     RsaPublicKey() => PublicKeyAlgorithm.rsa,

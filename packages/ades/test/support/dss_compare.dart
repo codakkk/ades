@@ -41,8 +41,12 @@ Future<Map<String, (Object?, Object?)>> diffCase(
     throw StateError('golden for ${c['id']} records ${golden['error']}');
   }
   final content = c['content'] as String?;
+  final ocsp = (c['ocsp'] as List?)?.cast<String>();
   final validator = Validator(
     trustAnchors: [TrustAnchor.fromDer(_bytes(c['anchor']! as String))],
+    revocationSource: ocsp == null
+        ? null
+        : _AllOcsp([for (final f in ocsp) _bytes(f)]),
   );
   final report = await validator.validate(
     _bytes(c['signature']! as String),
@@ -51,6 +55,9 @@ Future<Map<String, (Object?, Object?)>> diffCase(
     policy: switch (c['policy']) {
       'no-revocation' => const ValidationPolicy(
         revocationDataAvailable: ConstraintLevel.ignore,
+      ),
+      'max-freshness-1d' => const ValidationPolicy(
+        maxFreshness: Duration(days: 1),
       ),
       _ => const ValidationPolicy(),
     },
@@ -69,4 +76,17 @@ Future<Map<String, (Object?, Object?)>> diffCase(
     for (final p in {...ours.keys, ...dss.keys})
       if (ours[p] != dss[p]) p: (ours[p], dss[p]),
   };
+}
+
+/// Like DSS's offline OCSP source in the oracle: every response of the case
+/// is offered for every certificate, the validator keeps what applies.
+final class _AllOcsp implements RevocationSource {
+  _AllOcsp(this._responses);
+
+  final List<Uint8List> _responses;
+
+  @override
+  Future<List<RevocationData>> fetch(RevocationRequest request) async => [
+    for (final r in _responses) RevocationData(RevocationKind.ocsp, r),
+  ];
 }
