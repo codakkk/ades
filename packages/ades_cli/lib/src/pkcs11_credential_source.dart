@@ -7,7 +7,8 @@ import 'environment.dart';
 
 /// `--pkcs11 <module|auto>`: a smart card (CNS) or HSM through a PKCS#11
 /// module. `auto` probes the known CNS middleware locations
-/// (`discoverPkcs11Modules`). Every credential (certificate) found on the
+/// (`discoverPkcs11Modules`) and, when several load, keeps the one that sees
+/// credentials ([pickAutoModule]). Every credential (certificate) found on the
 /// tokens is listed; `--pkcs11-credential` picks one (1-based number or
 /// label), otherwise the user is asked when there is more than one. The PIN
 /// is requested through [CliEnvironment.promptPassword], once per token.
@@ -83,22 +84,24 @@ final class Pkcs11CredentialSource extends CredentialSource {
 
   Future<String> _discover() async {
     final report = await discoverPkcs11Modules();
-    if (report.found.length == 1) return report.found.single.path;
-    final b = StringBuffer();
     if (report.found.isEmpty) {
-      b.write('No known PKCS#11 middleware found on this machine.');
+      final b = StringBuffer(
+        'No known PKCS#11 middleware found on this machine.',
+      );
       for (final f in report.failed) {
         b.write('\n  failed: ${f.candidate.path}: ${f.reason}');
       }
       b.write('\nPass the library path: --pkcs11 <module>.');
-    } else {
-      b.write('Several PKCS#11 modules found; choose one with --pkcs11:');
-      for (final f in report.found) {
-        b.write('\n  ${f.path}');
-      }
+      throw CredentialSourceException('$b');
     }
-    throw CredentialSourceException('$b');
+    return pickAutoModule(report.foundPaths, _countCredentials);
   }
+
+  static Future<int> _countCredentials(String path) => Pkcs11Module.use(
+    path,
+    (_) async => null, // listing needs no login
+    (m) async => (await m.listCredentials()).length,
+  );
 
   Future<Pkcs11Credential> _choose(
     List<Pkcs11Credential> creds,
@@ -150,4 +153,37 @@ final class Pkcs11CredentialSource extends CredentialSource {
     }
     throw CredentialSourceException('No credential chosen.');
   }
+}
+
+/// `--pkcs11 auto`: among the discovered module [paths], the one whose tokens
+/// hold credentials. Another installed middleware (OpenSC next to the card
+/// vendor's, say) often loads fine but sees nothing on the card. No PIN is
+/// asked. Throws [CredentialSourceException] when none or several qualify.
+Future<String> pickAutoModule(
+  List<String> paths,
+  Future<int> Function(String path) countCredentials,
+) async {
+  if (paths.length == 1) return paths.single;
+  final found = <String, String>{}; // path -> what it saw, for the message
+  final withCredentials = <String>[];
+  for (final p in paths) {
+    try {
+      final n = await countCredentials(p);
+      found[p] = '$n credential(s)';
+      if (n > 0) withCredentials.add(p);
+    } on Object catch (e) {
+      found[p] = 'failed: $e';
+    }
+  }
+  if (withCredentials.length == 1) return withCredentials.single;
+  final b = StringBuffer(
+    withCredentials.isEmpty
+        ? 'No PKCS#11 module found a certificate. Is the card inserted? '
+              'Modules tried:'
+        : 'Several PKCS#11 modules see credentials; choose one with --pkcs11:',
+  );
+  for (final p in withCredentials.isEmpty ? paths : withCredentials) {
+    b.write('\n  $p (${found[p]})');
+  }
+  throw CredentialSourceException('$b');
 }
