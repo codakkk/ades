@@ -24,6 +24,23 @@ The roadmap goes up to 1.0: CAdES + PAdES from B-B to B-LTA with trusted-list qu
 | [`packages/ades_cli`](packages/ades_cli) | `ades sign` / `ades validate` command line. |
 | [`examples/cns_signer_flutter`](examples/cns_signer_flutter) | Flutter desktop example that signs with a CNS card. |
 
+## Timestamps and long-term signatures (CLI)
+
+```sh
+# B-T: sign and timestamp
+ades sign doc.txt --p12 key.p12 --level B-T --tsa https://tsa.example/tsr
+# B-LT: also embed OCSP/CRL data; add the CA chain a card does not carry
+ades sign doc.txt --p12 key.p12 --level B-LT --tsa https://tsa.example/tsr \
+  -c intermediate.pem -c root.pem
+# Upgrade an existing signature (B-B -> B-T -> B-LT)
+ades extend doc.txt.p7m --level B-LT --tsa https://tsa.example/tsr \
+  -t ca.pem -c intermediate.pem
+# Validate; the network is used only with --online
+ades validate doc.txt.p7m -t ca.pem --online
+```
+
+TSA credentials never go on the command line: `--tsa-user` plus a password from `--tsa-password-file`, the `ADES_TSA_PASSWORD` variable or a hidden prompt; extra headers come from `--tsa-header-file` (`Name: value` lines). A `--tsa` URL with embedded credentials is refused. `--ocsp-url` / `--crl-url` name responders for certificates that carry no AIA/CDP URL; `--aia` (sign and extend) fetches missing issuer certificates. `validate --policy <file>` loads a JSON policy.
+
 ## Development
 
 ```sh

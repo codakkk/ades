@@ -9,10 +9,13 @@ final class CliEnvironment {
     required this.promptPassword,
     this.now,
     this.promptLine,
+    this.timestampNonce,
+    this.variables = const {},
   });
 
   /// Real stdout/stderr and a hidden-input terminal prompt.
   factory CliEnvironment.system() => CliEnvironment(
+    variables: Platform.environment,
     out: stdout,
     err: stderr,
     promptPassword: (message) async {
@@ -56,4 +59,11 @@ final class CliEnvironment {
 
   /// Clock override (signing time).
   final DateTime Function()? now;
+
+  /// Timestamp request nonce override, for tests that replay a recorded
+  /// token. Null: the core draws a random one.
+  final BigInt? timestampNonce;
+
+  /// Environment variables (for secrets such as `ADES_TSA_PASSWORD`).
+  final Map<String, String> variables;
 }

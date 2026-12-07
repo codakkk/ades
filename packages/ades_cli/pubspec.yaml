@@ -9,6 +9,7 @@ executables:
   ades:
 dependencies:
   ades: any
+  ades_online: any
   ades_pkcs11: any
   ades_soft: any
   args: ^2.5.0

@@ -102,6 +102,19 @@ Public (no personal data): add one aggregate line to the roadmap map issue (M1 e
 
 Then tick the last two boxes of the real-CNS MVP exit issue and close it.
 
+## 5. Optional: B-T and B-LT with the real card (not run yet)
+
+Needs a TSA you may use and the issuing CA chain as files (the card holds the leaf only):
+
+```
+dart run packages/ades_cli/bin/ades.dart sign $T2/content/doc.txt \
+  --pkcs11 auto --level B-LT --tsa <tsa-url> \
+  -c $T2/pki/cns-ca.der -c $T2/pki/root.der -o $T2/doc-blt.p7m
+dart run packages/ades_cli/bin/ades.dart validate $T2/doc-blt.p7m -t $T2/pki/root.der
+```
+
+Or extend the B-B file from step 1: `ades extend $T2/doc-qsign.p7m --level B-LT --tsa <tsa-url> -t ... -c ...`. Set the TSA password through `ADES_TSA_PASSWORD` or the prompt. Expect level B-LT offline. Record the TSA vendor, the OCSP answer and any error text without names or serials; add a row to "Verified so far" only after a real run.
+
 ## Known gaps to expect on real cards
 
 From ticket 13/14 (not verifiable without hardware):
