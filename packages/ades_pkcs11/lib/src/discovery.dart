@@ -156,29 +156,43 @@ Future<void> _defaultProbe(String path) async {
   await m.close();
 }
 
+String _defaultResolve(String path) {
+  try {
+    return File(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return path;
+  }
+}
+
 /// Looks for installed PKCS#11 middleware.
 ///
 /// [candidates] (caller-supplied) are tried first, then, unless
 /// [includeKnown] is false, [knownCnsMiddleware] for [os] (default: the
 /// current OS). Each distinct path is checked for existence; existing files
-/// are loaded (and closed again) to prove they work. Nothing is ever thrown
-/// for a bad candidate: it lands in [DiscoveryReport.failed] with a reason.
+/// are loaded (and closed again) to prove they work. Candidates that resolve
+/// (through symlinks) to a file already seen are skipped, so each library is
+/// reported once, under the first path that reached it. Nothing is ever
+/// thrown for a bad candidate: it lands in [DiscoveryReport.failed] with a
+/// reason.
 ///
-/// [fileExists] and [probe] are test seams.
+/// [fileExists], [resolvePath] and [probe] are test seams.
 Future<DiscoveryReport> discoverPkcs11Modules({
   CnsOs? os,
   List<MiddlewareCandidate> candidates = const [],
   bool includeKnown = true,
   bool Function(String path)? fileExists,
+  String Function(String path)? resolvePath,
   Future<void> Function(String path)? probe,
 }) async {
   final exists = fileExists ?? (p) => File(p).existsSync();
+  final resolve = resolvePath ?? _defaultResolve;
   final load = probe ?? _defaultProbe;
   final all = [
     ...candidates,
     if (includeKnown) ...knownCnsMiddleware(os ?? CnsOs.current),
   ];
   final seen = <String>{};
+  final seenFiles = <String>{};
   final found = <DiscoveredModule>[];
   final failed = <DiscoveryFailure>[];
   final absent = <MiddlewareCandidate>[];
@@ -188,6 +202,7 @@ Future<DiscoveryReport> discoverPkcs11Modules({
       absent.add(c);
       continue;
     }
+    if (!seenFiles.add(resolve(c.path))) continue;
     try {
       await load(c.path);
       found.add(DiscoveredModule(c));
