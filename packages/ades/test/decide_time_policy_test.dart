@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:ades/ades.dart';
 import 'package:test/test.dart';
 
+import 'support/crl_sources.dart' as crls;
 import 'support/ocsp_sources.dart';
 import 'support/tier1.dart';
 
@@ -270,6 +271,97 @@ void main() {
         ),
         _passed,
       );
+    });
+  });
+
+  group('revocation issuer not expired: warn and inform', () {
+    late DiagnosticData ocspData;
+    late DiagnosticData crlData;
+    DiagnosticData expire(
+      DiagnosticData d,
+      String? Function(DiagnosticData) id,
+    ) => _doctor(d, (json) {
+      final target = id(d);
+      for (final c in json['certificates'] as List) {
+        if ((c as Map)['id'] == target) {
+          c['notAfter'] = DateTime.utc(2020).toIso8601String();
+        }
+      }
+    });
+    setUpAll(() async {
+      final o = await _collect(
+        'signatures/positive/rsa2048-qsign.p7m',
+        ocspSource(
+          leaf: ['checked-responder'],
+          responder: ['checked-responder-good'],
+        ),
+      );
+      ocspData = expire(
+        o,
+        (d) => d.revocations
+            .firstWhere(
+              (r) =>
+                  r.certificateId == d.signatures.single.signingCertificateId,
+            )
+            .responderCertificateId,
+      );
+      // The root (a trust anchor) signs the CRL of the intermediate CA.
+      final c = await _collect(
+        'signatures/positive/rsa2048-qsign.p7m',
+        crls.revocationSource(leaf: [crls.crl('qsign-good-late')]),
+      );
+      crlData = expire(
+        c,
+        (d) => d.revocations
+            .firstWhere(
+              (r) =>
+                  r.kind == RevocationKind.crl &&
+                  d.certificates
+                      .firstWhere((x) => x.id == r.responderCertificateId)
+                      .trustAnchor,
+            )
+            .responderCertificateId,
+      );
+    });
+
+    List<ValidationMessage> messages(DiagnosticData d, ConstraintLevel level) =>
+        Validator.decide(
+              d,
+              policy: ValidationPolicy(revocationIssuerNotExpired: level),
+              validationTime: _validationTime,
+            ).detailed.signatures.single
+            .result(BuildingBlock.x509CertificateValidation)!
+            .messages
+            .where((m) => m.code == MessageCode.revocationIssuerExpired)
+            .toList();
+
+    for (final (name, level, severity) in [
+      ('warn', ConstraintLevel.warn, MessageSeverity.warning),
+      ('inform', ConstraintLevel.inform, MessageSeverity.info),
+    ]) {
+      test('$name: accepted, with a $severity message (OCSP responder)', () {
+        final d = ocspData;
+        expect(
+          _verdict(d, ValidationPolicy(revocationIssuerNotExpired: level)),
+          _passed,
+        );
+        expect(messages(d, level).map((m) => m.severity), [severity]);
+      });
+      test('$name: accepted, with a $severity message (CRL issuer)', () {
+        expect(messages(crlData, level).map((m) => m.severity), [severity]);
+      });
+    }
+
+    test('fail: a CRL whose issuer had expired is refused', () {
+      expect(
+        _verdict(crlData, const ValidationPolicy()).$1,
+        Indication.indeterminate,
+      );
+    });
+
+    test('ignore: no message', () {
+      expect(messages(ocspData, ConstraintLevel.ignore), isEmpty);
+      expect(messages(crlData, ConstraintLevel.ignore), isEmpty);
     });
   });
 

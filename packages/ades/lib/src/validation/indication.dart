@@ -110,6 +110,7 @@ enum MessageCode {
   revocationNotChecked,
   revocationNotAcceptable,
   revocationNotFresh,
+  revocationIssuerExpired,
   certificateRevoked,
   timestampDelayExceeded,
   revocationDataUsed,

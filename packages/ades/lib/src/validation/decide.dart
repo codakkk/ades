@@ -917,6 +917,20 @@ RevocationDiagnostic? _checkRevocation(
     );
     return null;
   }
+  final signer = data.certificates.firstWhere(
+    (c) => c.id == best!.responderCertificateId,
+  );
+  // At fail level an expired signer already made the data unacceptable.
+  b.check(
+    p.revocationIssuerNotExpired,
+    !_signerExpired(signer, best, p),
+    onFail: indeterminate,
+    sub: SubIndication.certificateChainGeneralFailure,
+    code: MessageCode.revocationIssuerExpired,
+    text:
+        '${signer.subject}, which signed ${best.id}, was not valid when '
+        'it signed',
+  );
   final thisUpdate = best.thisUpdate!;
   if (!isFresh(best)) {
     b.fail(
@@ -965,10 +979,10 @@ String? _unacceptable(
   bool nested = false,
 }) {
   if (r.formatFailure != null) return r.formatFailure;
-  if (r.thisUpdate == null) return 'it has no thisUpdate';
-  if (r.kind == RevocationKind.crl) return _unacceptableCrl(data, r);
+  if (r.kind == RevocationKind.crl) return _unacceptableCrl(data, r, p);
   final status = r.status;
   if (status == null) return 'it does not answer for this certificate';
+  if (r.thisUpdate == null) return 'it has no thisUpdate';
   if (status == OcspCertStatus.unknown) {
     return 'the responder does not know this certificate';
   }
@@ -995,11 +1009,8 @@ String? _unacceptable(
         'authorized for OCSP signing';
   }
   final at = r.producedAt!;
-  // shortcut: warn and inform accept like ignore, with no message (no block
-  // here to put it in); report them if that is needed.
   if (p.revocationIssuerNotExpired == ConstraintLevel.fail &&
-      (at.isBefore(responder.notBefore.subtract(p.clockSkew)) ||
-          at.isAfter(responder.notAfter.add(p.clockSkew)))) {
+      _signerExpired(responder, r, p)) {
     return 'the responder certificate was not valid when it signed';
   }
   if (!r.responderIsIssuer && !responder.ocspNoCheck) {
@@ -1023,7 +1034,12 @@ String? _unacceptable(
 /// [_unacceptable] for a CRL: it must cover the certificate (issuer, scope,
 /// not a delta or indirect CRL) and be signed by the issuer, whose key usage
 /// must allow signing CRLs (RFC 5280 5.2 and 6.3.3).
-String? _unacceptableCrl(DiagnosticData data, RevocationDiagnostic r) {
+String? _unacceptableCrl(
+  DiagnosticData data,
+  RevocationDiagnostic r,
+  ValidationPolicy p,
+) {
+  if (r.thisUpdate == null) return 'it has no thisUpdate';
   if (r.crlScopeProblems.isNotEmpty) {
     return r.crlScopeProblems
         .map(
@@ -1063,7 +1079,23 @@ String? _unacceptableCrl(DiagnosticData data, RevocationDiagnostic r) {
   if (ku != null && !ku.contains(KeyUsageFlag.cRlSign)) {
     return 'the issuer\'s key usage does not allow signing CRLs';
   }
+  if (p.revocationIssuerNotExpired == ConstraintLevel.fail &&
+      _signerExpired(issuer, r, p)) {
+    return 'the issuer certificate was not valid when it signed the CRL';
+  }
   return null;
+}
+
+/// The certificate that signed [r] was not valid when it signed (an OCSP
+/// response's `producedAt`, a CRL's `thisUpdate`).
+bool _signerExpired(
+  CertificateDiagnostic signer,
+  RevocationDiagnostic r,
+  ValidationPolicy p,
+) {
+  final at = r.producedAt ?? r.thisUpdate!;
+  return at.isBefore(signer.notBefore.subtract(p.clockSkew)) ||
+      at.isAfter(signer.notAfter.add(p.clockSkew));
 }
 
 /// Turns [findings] into checks at the policy's cryptographic levels. Both
