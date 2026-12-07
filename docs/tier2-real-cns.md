@@ -73,7 +73,7 @@ dart run tool/dss_oracle/run.dart --fixtures $T2
 
 Docker runs DSS 6.5.1 with `--network none` using the `no-revocation` policy (revocation data and acceptable-revocation checks IGNORE, our `--ignore-revocation`). The result lands in `$T2/out/*.json`. Expect `"indication": "TOTAL-PASSED"`.
 
-Run the `default` policy too (change `policy`) and record what DSS says. It is expected to be INDETERMINATE (no revocation data offline); that is the same as our validator without `--ignore-revocation` (INDETERMINATE / TRY_LATER) and is not a failure.
+Run the `default` policy too (change `policy`) and record what DSS says. It is expected to be INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE (no revocation data offline); our validator without `--ignore-revocation` gives the same, and it is not a failure. TRY_LATER is for revocation data that exists but is not fresh enough, which a B-B signature validated offline never has.
 
 ## 4. Compare
 
