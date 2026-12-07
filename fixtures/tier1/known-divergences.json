@@ -50,6 +50,13 @@
       "reason": "Deliberate: our level is the level achieved. With the default policy and no revocation data the TSA certificate is INDETERMINATE (CERTIFICATE_CHAIN_GENERAL_FAILURE in both), so the timestamp is no proof of existence and the level is B-B. DSS 6.5.1 reports the format found (CAdES-BASELINE-T: a signature-time-stamp attribute is present). With revocation ignored (the -norev case) both say B-T."
     },
     {
+      "case": "ours-openssl-ext-bt-p7m",
+      "path": "signatures[0].level",
+      "ours": "B-B",
+      "dss": "B-T",
+      "reason": "Same as ours-rsa2048-qsign-bt-p7m: the level achieved against the format found. The signature is an OpenSSL B-B one that we extended; with the default policy the TSA certificate is INDETERMINATE for lack of revocation data, so our level stays B-B (the -norev case says B-T in both)."
+    },
+    {
       "case": "ours-rsa2048-qsign-bt-forged-p7m",
       "path": "signatures[0].level",
       "ours": "B-B",

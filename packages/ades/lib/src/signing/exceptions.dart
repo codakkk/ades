@@ -113,3 +113,30 @@ final class SigningFailedException extends AdesException {
 
   final Object? cause;
 }
+
+/// Why an existing signature was not extended.
+enum ExtensionFailure {
+  /// The signature does not validate at its current level under the policy
+  /// given (nothing is built on a bad signature).
+  validationFailed,
+
+  /// The signature is not at the level the request needs: B-B for a
+  /// timestamp, B-T for revocation data only (B-LT is not extended further).
+  levelMismatch,
+
+  /// The structure cannot be extended: more than one signer, or content that
+  /// cannot be streamed as it is.
+  unsupportedStructure,
+}
+
+/// An existing signature could not be extended. Nothing was built.
+final class ExtensionException extends AdesException {
+  const ExtensionException(this.reason, super.message, {this.indication});
+
+  final ExtensionFailure reason;
+
+  /// For [ExtensionFailure.validationFailed], the indication found, with its
+  /// sub-indication, as written in the standard (for example
+  /// `INDETERMINATE/NO_CERTIFICATE_CHAIN_FOUND`).
+  final String? indication;
+}

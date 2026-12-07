@@ -258,6 +258,7 @@ void main() {
       SigningFailedException() => 'failed',
       TimestampException() => 'timestamp',
       LongTermException() => 'long-term',
+      ExtensionException() => 'extension',
     };
     expect(name(const WeakKeyException('x')), 'key');
   });

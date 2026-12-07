@@ -122,13 +122,17 @@ Future<CmsSignedData> _read(
     return whole(h);
   }
 
-  (await child(sd, 'version')).expect(Asn1Tag.integer, 'SignedData version');
+  final versionEl = (await child(
+    sd,
+    'version',
+  )).expect(Asn1Tag.integer, 'SignedData version');
   final digestAlgs = await child(sd, 'digestAlgorithms');
   final algorithms = CmsSignedData.knownDigestAlgorithms(digestAlgs);
 
   final eci = await open(sd, Asn1Tag.sequence, 'EncapsulatedContentInfo');
   final contentType = (await child(eci, 'eContentType')).asOid;
   int? contentLength;
+  int? contentOffset;
   final eContentH = await next(eci);
   if (eContentH != null) {
     await checkInside(eci, eContentH);
@@ -145,6 +149,7 @@ Future<CmsSignedData> _read(
     for (final a in algorithms) {
       digesters[a] = StreamDigester(crypto, a);
     }
+    if (!octetsH.tag.constructed) contentOffset = r.position;
     contentLength = await _streamOctets(r, octetsH, dev, limits, 1, (chunk) {
       for (final d in digesters.values) {
         d.add(chunk);
@@ -182,6 +187,8 @@ Future<CmsSignedData> _read(
     contentDigests: digests,
     rest: rest,
     deviations: dev,
+    head: [versionEl, digestAlgs],
+    contentOffset: contentOffset,
   );
 }
 

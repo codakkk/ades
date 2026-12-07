@@ -97,6 +97,9 @@ final class CmsSignedData {
     this.contentLength,
     this.contentDigests = const {},
     this.deviations = const [],
+    this.head = const [],
+    this.rest = const [],
+    this.contentOffset,
   });
 
   /// Parses a ContentInfo holding SignedData. Throws [StructureException] or
@@ -135,6 +138,7 @@ final class CmsSignedData {
       content: content,
       contentLength: content?.length,
       contentDigests: const {},
+      head: sd.sublist(0, 2),
       rest: sd.sublist(3),
       deviations: dev,
     );
@@ -164,6 +168,8 @@ final class CmsSignedData {
     required Map<DigestAlgorithm, Uint8List> contentDigests,
     required List<Asn1Element> rest,
     required BerDeviations deviations,
+    List<Asn1Element> head = const [],
+    int? contentOffset,
   }) {
     var i = 0;
     final certs = <Uint8List>[];
@@ -195,6 +201,9 @@ final class CmsSignedData {
       signerInfos: List.unmodifiable(signerInfos),
       revocationInfo: List.unmodifiable(revocationInfo),
       deviations: deviations.items,
+      head: head,
+      rest: List.unmodifiable(rest),
+      contentOffset: contentOffset,
     );
   }
 
@@ -234,6 +243,17 @@ final class CmsSignedData {
 
   /// Non-DER forms found outside the signed attributes (warnings).
   final List<BerDeviation> deviations;
+
+  /// The original `version` and `digestAlgorithms` elements, and the
+  /// elements after the EncapsulatedContentInfo (certificates, crls,
+  /// signerInfos), exactly as read. Signature extension rebuilds the
+  /// SignedData from them without touching what the signers signed.
+  final List<Asn1Element> head;
+  final List<Asn1Element> rest;
+
+  /// Position of the first content octet in a streamed input, when the
+  /// content is one primitive OCTET STRING; null otherwise.
+  final int? contentOffset;
 }
 
 CmsSignerInfo _parseSignerInfo(Asn1Element e) {

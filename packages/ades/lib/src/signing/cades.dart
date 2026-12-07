@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../asn1/asn1.dart';
+import '../asn1/structure.dart';
 import '../bytes.dart';
 import '../cms/signed_data.dart';
 import '../crypto/algorithms.dart';
@@ -10,6 +11,12 @@ import '../crypto/crypto_provider.dart';
 import '../crypto/default_crypto_provider.dart';
 import '../crypto/stream_digester.dart';
 import '../validation/diagnostic_data.dart' show SignatureCheckStatus;
+import '../validation/indication.dart';
+import '../validation/policy.dart';
+import '../validation/report.dart';
+import '../validation/signer_checks.dart' show matchesSignerIdentifier;
+import '../validation/validator.dart';
+import '../x509/trust_anchor.dart';
 import '../crypto/public_key.dart';
 import '../sources/sources.dart';
 import '../timestamp/rfc3161.dart';
@@ -19,6 +26,10 @@ import 'credential.dart';
 import 'long_term.dart';
 import 'exceptions.dart';
 import 'signed_attributes.dart';
+
+const _extensionPolicy = ValidationPolicy(
+  revocationDataAvailable: ConstraintLevel.ignore,
+);
 
 /// What a [SignatureDraft] will become. Closed; further formats add values.
 enum SignatureDraftKind {
@@ -585,6 +596,356 @@ abstract final class Cades {
     } finally {
       if (!finished) digester.abort();
     }
+  }
+
+  /// Extends an existing CAdES signature, made by this library or by another
+  /// tool: B-B to B-T with a [timestampSource], B-T to B-LT with a
+  /// [revocationSource] (and no timestamp source: the token already there is
+  /// used), or both at once from B-B. Enveloping and detached (give the
+  /// document as [detachedContent]).
+  ///
+  /// What the signers signed is untouched: the signed attributes, the
+  /// signature value and the unsigned attributes already there stay as they
+  /// were, byte for byte. Only an unsigned attribute is added (and, for
+  /// B-LT, certificates in the CMS `certificates` field); the outer
+  /// structure is written in DER with new lengths, the existing certificates,
+  /// crls and the SignerInfo's other fields are copied as read.
+  ///
+  /// The signature is validated first, under [policy] at [validationTime],
+  /// with [trustAnchors] and [pool]; the default policy is DSS's with the
+  /// availability of revocation data not required (a B-B signature has none).
+  /// Anything but TOTAL-PASSED is refused. Chain and revocation material
+  /// are gathered as at creation (see [complete]).
+  ///
+  /// Throws [ExtensionException] (the signature fails validation, is not at
+  /// the level the request needs, or has several signers), plus the
+  /// [TimestampException] and [LongTermException] of [complete].
+  /// [ArgumentError] when the sources given do not fit the signature's
+  /// level (B-B needs a [timestampSource]; B-T needs a [revocationSource]).
+  static Future<Uint8List> extend({
+    required Uint8List signature,
+    Uint8List? detachedContent,
+    List<TrustAnchor> trustAnchors = const [],
+    List<X509Certificate> pool = const [],
+    ValidationPolicy policy = _extensionPolicy,
+    DateTime? validationTime,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    CryptoProvider crypto = const DefaultCryptoProvider(),
+  }) async {
+    final report = await _validator(trustAnchors, pool, crypto).validate(
+      signature,
+      detachedContent: detachedContent,
+      policy: policy,
+      validationTime: validationTime,
+    );
+    final level = _requirePassed(report);
+    final sd = CmsSignedData.parse(signature);
+    final extra = await _extension(
+      sd,
+      level,
+      timestampSource,
+      timestampDigest,
+      timestampNonce,
+      revocationSource,
+      certificateSource,
+      pool,
+      crypto,
+    );
+    final frame = _rebuild(sd, extra, sd.content?.length);
+    return Uint8List.fromList([
+      ...frame.prefix,
+      ...?sd.content,
+      ...frame.suffix,
+    ]);
+  }
+
+  /// [extend] for signatures and documents that do not fit in memory. The
+  /// streams are given as functions because they are read more than once
+  /// (validation, structure, output): each call must open the same bytes
+  /// afresh. The output is emitted only after validation and all gathering
+  /// succeeded; the document of an enveloping signature is copied through in
+  /// bounded memory (it must be one primitive OCTET STRING, as DER has it,
+  /// else [ExtensionFailure.unsupportedStructure]).
+  static Stream<Uint8List> extendStream({
+    required Stream<List<int>> Function() signature,
+    Stream<List<int>> Function()? detachedContent,
+    List<TrustAnchor> trustAnchors = const [],
+    List<X509Certificate> pool = const [],
+    ValidationPolicy policy = _extensionPolicy,
+    DateTime? validationTime,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest = DigestAlgorithm.sha256,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    CryptoProvider crypto = const DefaultCryptoProvider(),
+  }) async* {
+    final report = await _validator(trustAnchors, pool, crypto).validateStream(
+      signature(),
+      detachedContent: detachedContent?.call(),
+      policy: policy,
+      validationTime: validationTime,
+    );
+    final level = _requirePassed(report);
+    final sd = await CmsSignedData.parseStream(signature(), crypto: crypto);
+    if (sd.contentLength != null && sd.contentOffset == null) {
+      throw const ExtensionException(
+        ExtensionFailure.unsupportedStructure,
+        'the content is not one primitive OCTET STRING',
+      );
+    }
+    final extra = await _extension(
+      sd,
+      level,
+      timestampSource,
+      timestampDigest,
+      timestampNonce,
+      revocationSource,
+      certificateSource,
+      pool,
+      crypto,
+    );
+    final frame = _rebuild(sd, extra, sd.contentLength);
+    yield frame.prefix;
+    if (sd.contentLength != null) {
+      var skip = sd.contentOffset!;
+      var left = sd.contentLength!;
+      await for (final chunk in signature()) {
+        if (left == 0) break;
+        if (skip >= chunk.length) {
+          skip -= chunk.length;
+          continue;
+        }
+        final end = skip + left < chunk.length ? skip + left : chunk.length;
+        yield Uint8List.fromList(chunk.sublist(skip, end));
+        left -= end - skip;
+        skip = 0;
+      }
+      if (left != 0) {
+        throw const DraftMismatchException('the signature changed while read');
+      }
+    }
+    yield frame.suffix;
+  }
+
+  static Validator _validator(
+    List<TrustAnchor> anchors,
+    List<X509Certificate> pool,
+    CryptoProvider crypto,
+  ) => Validator(
+    trustAnchors: anchors,
+    certificatePool: [for (final c in pool) c.der],
+    crypto: crypto,
+  );
+
+  /// The one signature's report, refusing anything but TOTAL-PASSED.
+  static SimpleSignatureReport _requirePassed(ValidationReport report) {
+    final sigs = report.simple.signatures;
+    if (sigs.length != 1) {
+      throw ExtensionException(
+        ExtensionFailure.unsupportedStructure,
+        'exactly one signature can be extended, found ${sigs.length}',
+      );
+    }
+    final s = sigs.single;
+    if (s.indication != Indication.totalPassed) {
+      final found = s.subIndication == null
+          ? s.indication.etsi
+          : '${s.indication.etsi}/${s.subIndication!.etsi}';
+      throw ExtensionException(
+        ExtensionFailure.validationFailed,
+        'the signature does not validate at its current level: $found',
+        indication: found,
+      );
+    }
+    return s;
+  }
+
+  /// The unsigned attributes and certificates to add to the one signer of
+  /// [sd], a validated signature at [level].
+  static Future<({List<Asn1Element> attributes, List<Uint8List> certificates})>
+  _extension(
+    CmsSignedData sd,
+    SimpleSignatureReport level,
+    TimestampSource? timestampSource,
+    DigestAlgorithm timestampDigest,
+    BigInt? timestampNonce,
+    RevocationSource? revocationSource,
+    CertificateSource? certificateSource,
+    List<X509Certificate> pool,
+    CryptoProvider crypto,
+  ) async {
+    final info = sd.signerInfos.single;
+    final embedded = <X509Certificate>[];
+    for (final der in sd.certificates) {
+      try {
+        embedded.add(X509Certificate.parse(der));
+      } on Object {
+        // validation ignored it too
+      }
+    }
+    Asn1Element? attribute;
+    TokenInspection? seen;
+    switch (level.level) {
+      case SignatureLevel.lt:
+        throw const ExtensionException(
+          ExtensionFailure.levelMismatch,
+          'the signature is already B-LT',
+        );
+      case SignatureLevel.b:
+        if (timestampSource == null) {
+          throw ArgumentError.notNull('timestampSource');
+        }
+        (attribute, seen) = await _signatureTimestamp(
+          timestampSource,
+          timestampDigest,
+          timestampNonce,
+          info.signature,
+          crypto,
+        );
+      case SignatureLevel.t:
+        if (timestampSource != null) {
+          throw const ExtensionException(
+            ExtensionFailure.levelMismatch,
+            'the signature already has a timestamp',
+          );
+        }
+        if (revocationSource == null) {
+          throw ArgumentError.notNull('revocationSource');
+        }
+        for (final v
+            in info.unsignedAttributes[TimestampOids.signatureTimeStampToken] ??
+                const <Asn1Element>[]) {
+          final t = await TokenInspection.inspect(
+            v.encoded,
+            info.signature,
+            crypto,
+          );
+          if (t.tst?.genTime == level.bestSignatureTime) seen = t;
+        }
+        if (seen?.tsaCertificate == null) {
+          throw const ExtensionException(
+            ExtensionFailure.unsupportedStructure,
+            'the timestamp token that makes the signature B-T was not found',
+          );
+        }
+    }
+    if (revocationSource == null) {
+      return (attributes: [attribute!], certificates: const <Uint8List>[]);
+    }
+    final signer = embedded
+        .where((c) => matchesSignerIdentifier(info.identifier, c))
+        .firstOrNull;
+    if (signer == null) {
+      throw const ExtensionException(
+        ExtensionFailure.unsupportedStructure,
+        'the signing certificate is not in the signature',
+      );
+    }
+    final material = await gatherLongTermMaterial(
+      signer: signer,
+      tsa: seen!.tsaCertificate!,
+      embedded: [...embedded, ...seen.certificates],
+      tokenCertificates: seen.certificates,
+      pool: pool,
+      certificateSource: certificateSource,
+      revocation: revocationSource,
+      genTime: seen.tst!.genTime,
+      crypto: crypto,
+    );
+    return (
+      attributes: [?attribute, material.revocationValues],
+      certificates: material.certificates,
+    );
+  }
+
+  /// The SignedData of [sd] with [extra] added to its one SignerInfo, as a
+  /// DER prefix and suffix around the content ([contentLength] octets, null
+  /// for a detached signature). Everything else is copied as read.
+  static ({Uint8List prefix, Uint8List suffix}) _rebuild(
+    CmsSignedData sd,
+    ({List<Asn1Element> attributes, List<Uint8List> certificates}) extra,
+    int? contentLength,
+  ) {
+    const context0 = Asn1Tag(Asn1Class.contextSpecific, true, 0);
+    var rest = sd.rest;
+    final signerInfo = rest.last.children!.single;
+    rest = rest.sublist(0, rest.length - 1);
+
+    final fields = signerInfo.children!;
+    final hadUnsigned = fields.last.isContext(1);
+    final unsigned = Asn1Element.constructed(
+      const Asn1Tag(Asn1Class.contextSpecific, true, 1),
+      [if (hadUnsigned) ...fields.last.children!, ...extra.attributes]
+        ..sort((a, b) => compareSetOfEncodings(a.encoded, b.encoded)),
+    );
+    final newSigner = Asn1Element.sequence([
+      ...fields.take(fields.length - (hadUnsigned ? 1 : 0)),
+      unsigned,
+    ]);
+
+    final hasCerts = rest.isNotEmpty && rest.first.isContext(0);
+    final certs = hasCerts ? rest.first.children! : const <Asn1Element>[];
+    final newCerts = [
+      for (final der in extra.certificates)
+        if (!certs.any((c) => bytesEqual(c.encoded, der))) decodeDer(der),
+    ];
+    final tail = hasCerts ? rest.sublist(1) : rest;
+    final suffix = BytesBuilder(copy: false);
+    if (hasCerts || newCerts.isNotEmpty) {
+      suffix.add(
+        Asn1Element.constructed(context0, [...certs, ...newCerts]).encoded,
+      );
+    }
+    for (final e in tail) {
+      suffix.add(e.encoded);
+    }
+    suffix.add(Asn1Element.setOf([newSigner]).encoded);
+    final suffixBytes = suffix.takeBytes();
+
+    final version = sd.head[0].encoded;
+    final algorithms = sd.head[1].encoded;
+    final dataOid = Asn1Element.oid(sd.contentType).encoded;
+    final signedDataOid = Asn1Element.oid(CmsOids.signedData).encoded;
+    final withContent = contentLength != null;
+    final octetHeader = withContent
+        ? derHeader(Asn1Tag.octetString, contentLength)
+        : Uint8List(0);
+    final explicitLength = withContent ? octetHeader.length + contentLength : 0;
+    final explicitHeader = withContent
+        ? derHeader(context0, explicitLength)
+        : Uint8List(0);
+    final eciLength = dataOid.length + explicitHeader.length + explicitLength;
+    final eciHeader = derHeader(Asn1Tag.sequence, eciLength);
+    final sdLength =
+        version.length +
+        algorithms.length +
+        eciHeader.length +
+        eciLength +
+        suffixBytes.length;
+    final sdHeader = derHeader(Asn1Tag.sequence, sdLength);
+    final wrapLength = sdHeader.length + sdLength;
+    final wrapHeader = derHeader(context0, wrapLength);
+    final ciHeader = derHeader(
+      Asn1Tag.sequence,
+      signedDataOid.length + wrapHeader.length + wrapLength,
+    );
+    final prefix = BytesBuilder(copy: false)
+      ..add(ciHeader)
+      ..add(signedDataOid)
+      ..add(wrapHeader)
+      ..add(sdHeader)
+      ..add(version)
+      ..add(algorithms)
+      ..add(eciHeader)
+      ..add(dataOid)
+      ..add(explicitHeader)
+      ..add(octetHeader);
+    return (prefix: prefix.takeBytes(), suffix: suffixBytes);
   }
 
   /// The unsigned attributes and extra certificates of the signature: the
