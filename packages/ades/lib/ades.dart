@@ -5,6 +5,7 @@ export 'src/crypto/algorithms.dart';
 export 'src/crypto/crypto_provider.dart';
 export 'src/crypto/default_crypto_provider.dart';
 export 'src/crypto/public_key.dart';
+export 'src/ocsp/ocsp_request.dart' show buildOcspRequest;
 export 'src/signing/cades.dart' show Cades, SignatureDraft, SignatureDraftKind;
 export 'src/signing/credential.dart';
 export 'src/signing/exceptions.dart';

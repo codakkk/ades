@@ -65,6 +65,7 @@ New certificates in `pki/rsa2048/` (all issued by the intermediate, valid 2024-0
 |---|---|
 | `tsa` | time-stamping authority: critical EKU `id-kp-timeStamping` (only EKU), keyUsage digitalSignature+nonRepudiation |
 | `ocsp-responder` | delegated OCSP responder: EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck` |
+| `leaf-aia` | qsign-like leaf, serial 1030, with AIA (OCSP `http://ocsp.example.test/ocsp`, caIssuers `http://ca.example.test/intermediate.cer`) and two CDP URIs (`http://crl.example.test/a.crl`, `b.crl`); made by `tool/fixtures/generate_aia.sh`, whose `rsa2048-ocsp-leaf-qsign.req` is the OCSP request OpenSSL builds for `leaf-qsign` (SHA-1 CertID, no nonce), the reference for `buildOcspRequest` |
 | `leaf-revoked` | qsign profile, serial 1020; revoked on 2024-06-01 12:00:00Z, reason keyCompromise, in the CRL and OCSP fixtures below |
 
 Files in `sources/` (all for `pki/rsa2048`):
