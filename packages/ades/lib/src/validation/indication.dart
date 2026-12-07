@@ -111,6 +111,8 @@ enum MessageCode {
   revocationNotAcceptable,
   revocationNotFresh,
   certificateRevoked,
+  revocationDataUsed,
+  revocationDataRejected,
   issuerSerialMismatch,
   certDigestMissing,
   signingTimeMissing,

@@ -15,6 +15,9 @@ abstract final class CmsOids {
   static const signingTime = '1.2.840.113549.1.9.5';
   static const signingCertificate = '1.2.840.113549.1.9.16.2.12';
   static const signingCertificateV2 = '1.2.840.113549.1.9.16.2.47';
+
+  /// id-aa-ets-revocationValues (an unsigned attribute).
+  static const revocationValues = '1.2.840.113549.1.9.16.2.24';
 }
 
 /// How a signer identifies its certificate (RFC 5652 5.3).
@@ -90,6 +93,7 @@ final class CmsSignedData {
     required this.content,
     required this.certificates,
     required this.signerInfos,
+    this.revocationInfo = const [],
     this.contentLength,
     this.contentDigests = const {},
     this.deviations = const [],
@@ -171,7 +175,11 @@ final class CmsSignedData {
       }
       i++;
     }
-    if (i < rest.length && rest[i].isContext(1)) i++; // CRLs: not used here
+    var revocationInfo = const <Asn1Element>[];
+    if (i < rest.length && rest[i].isContext(1)) {
+      revocationInfo = rest[i].childrenOf('crls');
+      i++;
+    }
     if (i != rest.length - 1) {
       throw const StructureException('SignedData has unexpected elements');
     }
@@ -185,6 +193,7 @@ final class CmsSignedData {
       contentDigests: Map.unmodifiable(contentDigests),
       certificates: List.unmodifiable(certs),
       signerInfos: List.unmodifiable(signerInfos),
+      revocationInfo: List.unmodifiable(revocationInfo),
       deviations: deviations.items,
     );
   }
@@ -218,6 +227,10 @@ final class CmsSignedData {
   /// Embedded certificates, as original DER encodings.
   final List<Uint8List> certificates;
   final List<CmsSignerInfo> signerInfos;
+
+  /// The elements of the `crls` field (RevocationInfoChoices): a
+  /// `CertificateList`, or `[1]` holding an `OtherRevocationInfoFormat`.
+  final List<Asn1Element> revocationInfo;
 
   /// Non-DER forms found outside the signed attributes (warnings).
   final List<BerDeviation> deviations;

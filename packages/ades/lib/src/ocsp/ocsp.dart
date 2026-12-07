@@ -20,6 +20,44 @@ abstract final class OcspOids {
   static const keyPurposeOcspSigning = '1.3.6.1.5.5.7.3.9';
 }
 
+/// Wraps a DER `BasicOCSPResponse` (as the CAdES revocation-values attribute
+/// holds it) into the `OCSPResponse` that [OcspResponse.parse] reads.
+Uint8List wrapBasicOcspResponse(Uint8List basic) {
+  Uint8List tlv(int tag, List<int> content) {
+    final n = content.length;
+    final len = n < 128
+        ? [n]
+        : [
+            0x80 |
+                (n > 0xffff
+                    ? 3
+                    : n > 0xff
+                    ? 2
+                    : 1),
+            if (n > 0xffff) n >> 16 & 0xff,
+            if (n > 0xff) n >> 8 & 0xff,
+            n & 0xff,
+          ];
+    return Uint8List.fromList([tag, ...len, ...content]);
+  }
+
+  final oid = [
+    0x06,
+    0x09,
+    0x2b,
+    0x06,
+    0x01,
+    0x05,
+    0x05,
+    0x07,
+    0x30,
+    0x01,
+    0x01,
+  ];
+  final responseBytes = tlv(0x30, [...oid, ...tlv(0x04, basic)]);
+  return tlv(0x30, [0x0a, 0x01, 0x00, ...tlv(0xa0, responseBytes)]);
+}
+
 /// Who signed a response (`ResponderID`): a name or a hash of a key.
 final class OcspResponderId {
   const OcspResponderId({this.nameDer, this.keyHash});

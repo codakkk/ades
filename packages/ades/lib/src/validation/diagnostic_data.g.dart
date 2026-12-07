@@ -207,6 +207,12 @@ RevocationDiagnostic _$RevocationDiagnosticFromJson(
   responderCertificateId: json['responderCertificateId'] as String?,
   responderIsIssuer: json['responderIsIssuer'] as bool? ?? false,
   responderIssuedByIssuer: json['responderIssuedByIssuer'] as bool? ?? false,
+  embedded: json['embedded'] as bool? ?? false,
+  crlScopeProblems:
+      (json['crlScopeProblems'] as List<dynamic>?)
+          ?.map((e) => $enumDecode(_$CrlScopeProblemEnumMap, e))
+          .toList() ??
+      const [],
 );
 
 Map<String, dynamic> _$RevocationDiagnosticToJson(
@@ -227,6 +233,10 @@ Map<String, dynamic> _$RevocationDiagnosticToJson(
   'responderCertificateId': instance.responderCertificateId,
   'responderIsIssuer': instance.responderIsIssuer,
   'responderIssuedByIssuer': instance.responderIssuedByIssuer,
+  'embedded': instance.embedded,
+  'crlScopeProblems': instance.crlScopeProblems
+      .map((e) => _$CrlScopeProblemEnumMap[e]!)
+      .toList(),
 };
 
 const _$RevocationKindEnumMap = {
@@ -238,6 +248,18 @@ const _$OcspCertStatusEnumMap = {
   OcspCertStatus.good: 'good',
   OcspCertStatus.revoked: 'revoked',
   OcspCertStatus.unknown: 'unknown',
+};
+
+const _$CrlScopeProblemEnumMap = {
+  CrlScopeProblem.wrongIssuer: 'wrongIssuer',
+  CrlScopeProblem.delta: 'delta',
+  CrlScopeProblem.indirect: 'indirect',
+  CrlScopeProblem.onlyUserCerts: 'onlyUserCerts',
+  CrlScopeProblem.onlyCaCerts: 'onlyCaCerts',
+  CrlScopeProblem.onlyAttributeCerts: 'onlyAttributeCerts',
+  CrlScopeProblem.onlySomeReasons: 'onlySomeReasons',
+  CrlScopeProblem.partitioned: 'partitioned',
+  CrlScopeProblem.unknownCriticalExtension: 'unknownCriticalExtension',
 };
 
 SignatureDiagnostic _$SignatureDiagnosticFromJson(Map<String, dynamic> json) =>
@@ -332,6 +354,8 @@ const _$MessageCodeEnumMap = {
   MessageCode.revocationNotAcceptable: 'revocationNotAcceptable',
   MessageCode.revocationNotFresh: 'revocationNotFresh',
   MessageCode.certificateRevoked: 'certificateRevoked',
+  MessageCode.revocationDataUsed: 'revocationDataUsed',
+  MessageCode.revocationDataRejected: 'revocationDataRejected',
   MessageCode.issuerSerialMismatch: 'issuerSerialMismatch',
   MessageCode.certDigestMissing: 'certDigestMissing',
   MessageCode.signingTimeMissing: 'signingTimeMissing',

@@ -231,8 +231,41 @@ final class TimestampDiagnostic {
 /// The status an OCSP response gives a certificate (RFC 6960 4.2.1).
 enum OcspCertStatus { good, revoked, unknown }
 
+/// Why a CRL does not cover the certificate it was fetched for (RFC 5280
+/// 5.2.5 and 6.3.3).
+enum CrlScopeProblem {
+  /// Its issuer is not the certificate's issuer.
+  wrongIssuer,
+
+  /// A delta CRL (not supported).
+  delta,
+
+  /// An indirect CRL (not supported).
+  indirect,
+
+  /// Restricted to user certificates, and the certificate is a CA.
+  onlyUserCerts,
+
+  /// Restricted to CA certificates, and the certificate is not a CA.
+  onlyCaCerts,
+
+  /// Restricted to attribute certificates.
+  onlyAttributeCerts,
+
+  /// Restricted to some revocation reasons.
+  onlySomeReasons,
+
+  /// A partition of the issuer's revocations (it names a distribution
+  /// point); matching it with the certificate's CRL distribution points is
+  /// not supported.
+  partitioned,
+
+  /// A critical extension this library does not understand.
+  unknownCriticalExtension,
+}
+
 /// Facts about one piece of revocation data fetched for one certificate (an
-/// OCSP response; CRLs follow), gathered without any judgement: whether it
+/// OCSP response or a CRL), gathered without any judgement: whether it
 /// is acceptable, authorized or fresh is decide's.
 @JsonSerializable()
 final class RevocationDiagnostic {
@@ -252,6 +285,8 @@ final class RevocationDiagnostic {
     this.responderCertificateId,
     this.responderIsIssuer = false,
     this.responderIssuedByIssuer = false,
+    this.embedded = false,
+    this.crlScopeProblems = const [],
   });
 
   factory RevocationDiagnostic.fromJson(Map<String, dynamic> json) =>
@@ -305,6 +340,15 @@ final class RevocationDiagnostic {
   /// The issuer's key verifies the signature on the responder certificate
   /// (a delegated responder, RFC 6960 4.2.2.2).
   final bool responderIssuedByIssuer;
+
+  /// It was found inside the signature (or a timestamp token), not given by
+  /// a revocation source.
+  final bool embedded;
+
+  /// For a CRL: why it does not cover [certificateId]; empty when it does.
+  /// A CRL has no responder: [responderCertificateId] is the issuer that
+  /// signed it, [status] is good unless the CRL lists the certificate.
+  final List<CrlScopeProblem> crlScopeProblems;
 }
 
 /// Facts about one signature (one CMS SignerInfo).

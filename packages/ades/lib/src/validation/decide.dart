@@ -765,7 +765,9 @@ BuildingBlockResult _validateCertificates(
 }
 
 /// Revocation of one certificate at [time] (EN 319 102-1 5.2.6): picks the
-/// acceptable OCSP response with the latest `thisUpdate`, then judges its
+/// acceptable OCSP response or CRL with the latest `thisUpdate` (an OCSP
+/// response wins a tie), and says for every candidate whether it was used
+/// or why not (ADR-0007), then judges its
 /// freshness and the status it gives. Without an acceptable response the
 /// level of `revocationDataAvailable` decides, as in DSS. When [time] is the
 /// best-signature-time ([atBestSignatureTime]) a response must also have been
@@ -783,17 +785,42 @@ void _checkRevocation(
   const indeterminate = BlockIndication.indeterminate;
   final candidates = [
     for (final r in data.revocations)
-      if (r.certificateId == cert.id && r.kind == RevocationKind.ocsp) r,
+      if (r.certificateId == cert.id) r,
   ];
+  final max = p.maxFreshness;
+  bool isFresh(RevocationDiagnostic r) => max != null
+      ? time.difference(r.thisUpdate!) <= max + p.clockSkew
+      : !atBestSignatureTime || !r.thisUpdate!.add(p.clockSkew).isBefore(time);
+  // DSS's order (probed): an OCSP response beats a CRL, even a fresher one;
+  // among the same kind the latest thisUpdate wins.
+  bool better(RevocationDiagnostic a, RevocationDiagnostic o) =>
+      a.kind != o.kind
+      ? a.kind == RevocationKind.ocsp
+      : a.thisUpdate!.isAfter(o.thisUpdate!);
   RevocationDiagnostic? best;
   final rejected = <String>[];
+  final acceptable = <RevocationDiagnostic>[];
   for (final r in candidates) {
     final why = _unacceptable(data, r, p);
     if (why != null) {
       rejected.add('${r.id}: $why');
-    } else if (best == null || r.thisUpdate!.isAfter(best.thisUpdate!)) {
-      best = r;
+      b.note(
+        MessageCode.revocationDataRejected,
+        '${_describe(r)} for ${cert.subject} was not used: $why',
+      );
+    } else {
+      acceptable.add(r);
+      if (best == null || better(r, best)) best = r;
     }
+  }
+  for (final r in acceptable) {
+    b.note(
+      MessageCode.revocationDataUsed,
+      r == best
+          ? '${_describe(r)} was used for ${cert.subject}'
+          : '${_describe(r)} was not used for ${cert.subject}: ${best!.id} '
+                '${r.kind != best.kind ? 'is an OCSP response, preferred to a CRL' : 'is more recent'}',
+    );
   }
   if (best == null) {
     b.check(
@@ -812,11 +839,7 @@ void _checkRevocation(
     return;
   }
   final thisUpdate = best.thisUpdate!;
-  final max = p.maxFreshness;
-  final fresh = max != null
-      ? time.difference(thisUpdate) <= max + p.clockSkew
-      : !atBestSignatureTime || !thisUpdate.add(p.clockSkew).isBefore(time);
-  if (!fresh) {
+  if (!isFresh(best)) {
     b.fail(
       indeterminate,
       SubIndication.tryLater,
@@ -841,6 +864,11 @@ void _checkRevocation(
   }
 }
 
+String _describe(RevocationDiagnostic r) =>
+    '${r.id} (${r.kind == RevocationKind.ocsp ? 'OCSP response' : 'CRL'}, '
+    '${r.embedded ? 'embedded' : 'from a source'}'
+    '${r.thisUpdate == null ? '' : ', issued ${r.thisUpdate!.toIso8601String()}'})';
+
 /// Why [r] cannot be used as the revocation data of its certificate (null
 /// when it can): readable, a successful answer about this very certificate
 /// and issuer that is not "unknown", signed by an authorized responder whose
@@ -855,6 +883,7 @@ String? _unacceptable(
   bool nested = false,
 }) {
   if (r.formatFailure != null) return r.formatFailure;
+  if (r.kind == RevocationKind.crl) return _unacceptableCrl(data, r);
   final status = r.status;
   if (status == null) return 'it does not answer for this certificate';
   if (status == OcspCertStatus.unknown) {
@@ -901,6 +930,52 @@ String? _unacceptable(
       return 'the delegated responder has no id-pkix-ocsp-nocheck and its own '
           'status is not shown good';
     }
+  }
+  return null;
+}
+
+/// [_unacceptable] for a CRL: it must cover the certificate (issuer, scope,
+/// not a delta or indirect CRL) and be signed by the issuer, whose key usage
+/// must allow signing CRLs (RFC 5280 5.2 and 6.3.3).
+String? _unacceptableCrl(DiagnosticData data, RevocationDiagnostic r) {
+  if (r.crlScopeProblems.isNotEmpty) {
+    return r.crlScopeProblems
+        .map(
+          (x) => switch (x) {
+            CrlScopeProblem.wrongIssuer =>
+              'it was not issued by the certificate\'s issuer',
+            CrlScopeProblem.delta => 'a delta CRL is not supported',
+            CrlScopeProblem.indirect => 'an indirect CRL is not supported',
+            CrlScopeProblem.onlyUserCerts =>
+              'it covers user certificates only, this is a CA certificate',
+            CrlScopeProblem.onlyCaCerts =>
+              'it covers CA certificates only, this is not one',
+            CrlScopeProblem.onlyAttributeCerts =>
+              'it covers attribute certificates only',
+            CrlScopeProblem.onlySomeReasons =>
+              'it covers only some revocation reasons',
+            CrlScopeProblem.partitioned =>
+              'it is a partition of the issuer\'s CRLs, not supported',
+            CrlScopeProblem.unknownCriticalExtension =>
+              'it has a critical extension that is not understood',
+          },
+        )
+        .join(', ');
+  }
+  switch (r.signatureCheck) {
+    case SignatureCheckStatus.verified:
+      break;
+    case SignatureCheckStatus.invalid:
+      return 'the CRL signature does not verify against the issuer';
+    case SignatureCheckStatus.unsupported || null:
+      return 'the CRL signature algorithm is not supported';
+  }
+  final issuer = data.certificates.firstWhere(
+    (c) => c.id == r.responderCertificateId,
+  );
+  final ku = issuer.keyUsage;
+  if (ku != null && !ku.contains(KeyUsageFlag.cRlSign)) {
+    return 'the issuer\'s key usage does not allow signing CRLs';
   }
   return null;
 }

@@ -8,6 +8,7 @@ import '../crypto/algorithms.dart';
 import '../crypto/crypto_provider.dart';
 import '../crypto/public_key.dart';
 import '../crypto/stream_digester.dart';
+import '../crl/crl.dart';
 import '../ocsp/ocsp.dart';
 import '../sources/sources.dart';
 import '../timestamp/rfc3161.dart';
@@ -17,6 +18,7 @@ import '../x509/time.dart';
 import '../x509/trust_anchor.dart';
 import 'diagnostic_data.dart';
 import 'indication.dart';
+import 'embedded_revocation.dart';
 import 'signer_checks.dart';
 import 'warning.dart';
 
@@ -119,10 +121,17 @@ Future<DiagnosticData> _collect(
       ),
     );
   }
-  final revocations = revocationSource == null
+  final embedded = [
+    ...embeddedRevocation(cms),
+    for (final s in signatures)
+      for (final t in s.timestamps)
+        if (t.formatFailure == null) ..._embeddedInToken(t.der),
+  ];
+  final revocations = revocationSource == null && embedded.isEmpty
       ? const <RevocationDiagnostic>[]
       : await _collectRevocation(
           revocationSource,
+          embedded,
           signatures,
           certDiags,
           trustAnchors,
@@ -438,14 +447,26 @@ Future<TimestampDiagnostic> _collectTimestamp(
   );
 }
 
-/// Asks [source] for revocation data about every certificate of every path
-/// (signatures and timestamps) that is not a trust anchor, and reads what it
-/// returns. A source that fails is treated as having nothing. A delegated
+List<RevocationData> _embeddedInToken(Uint8List token) {
+  try {
+    return embeddedRevocation(CmsSignedData.parse(token));
+  } on Object {
+    return const [];
+  }
+}
+
+/// Gathers every revocation candidate for every certificate of every path
+/// (signatures and timestamps) that is not a trust anchor: what [embedded]
+/// holds about it, and what [source] (if any) returns. A source that fails is
+/// treated as having nothing. Embedded data that concerns no certificate of a
+/// path is dropped, except unreadable data, kept once on the first
+/// certificate so the report can say it was rejected. A delegated
 /// responder without `id-pkix-ocsp-nocheck` must itself be proven not
 /// revoked (RFC 6960 4.2.2.2.1), so its status is asked for as well, once:
 /// that answer must come from its issuer directly.
 Future<List<RevocationDiagnostic>> _collectRevocation(
-  RevocationSource source,
+  RevocationSource? source,
+  List<RevocationData> embedded,
   List<SignatureDiagnostic> signatures,
   List<CertificateDiagnostic> certDiags,
   List<TrustAnchor> trustAnchors,
@@ -474,27 +495,59 @@ Future<List<RevocationDiagnostic>> _collectRevocation(
     final issuer = X509Certificate.parse(
       certDiags.firstWhere((d) => d.id == issuerId).der,
     );
-    final List<RevocationData> data;
-    try {
-      data = await source.fetch(
-        RevocationRequest(certificate: cert, issuer: issuer),
-      );
-    } on Object {
-      continue;
+    var fetched = const <RevocationData>[];
+    if (source != null) {
+      try {
+        fetched = await source.fetch(
+          RevocationRequest(certificate: cert, issuer: issuer),
+        );
+      } on Object {
+        // no data from this source
+      }
     }
-    for (final d in data) {
-      if (d.kind != RevocationKind.ocsp) continue;
-      final r = await _inspectOcsp(
-        'R-${out.length}',
-        d.der,
-        certId,
-        cert,
-        issuer,
-        certDiags,
-        trustAnchors,
-        crypto,
-      );
+    for (final (d, isEmbedded) in [
+      for (final d in embedded) (d, true),
+      for (final d in fetched) (d, false),
+    ]) {
+      if (out.any(
+        (r) => r.certificateId == certId && bytesEqual(r.der, d.der),
+      )) {
+        continue;
+      }
+      final id = 'R-${out.length}';
+      final r = d.kind == RevocationKind.ocsp
+          ? await _inspectOcsp(
+              id,
+              d.der,
+              certId,
+              cert,
+              issuer,
+              certDiags,
+              trustAnchors,
+              crypto,
+              embedded: isEmbedded,
+            )
+          : await _inspectCrl(
+              id,
+              d.der,
+              certId,
+              cert,
+              issuer,
+              certDiags,
+              crypto,
+              embedded: isEmbedded,
+            );
+      if (isEmbedded) {
+        final unreadable = r.formatFailure != null;
+        final unrelated =
+            !unreadable &&
+            (d.kind == RevocationKind.ocsp
+                ? r.status == null
+                : r.crlScopeProblems.contains(CrlScopeProblem.wrongIssuer));
+        if (unrelated || unreadable && q != 0) continue;
+      }
       out.add(r);
+      if (d.kind != RevocationKind.ocsp) continue;
       final responderId = r.responderCertificateId;
       if (!isResponder &&
           responderId != null &&
@@ -508,6 +561,100 @@ Future<List<RevocationDiagnostic>> _collectRevocation(
   return out;
 }
 
+/// Reads one DER CRL fetched for [cert] (issued by [issuer]) and checks its
+/// signature against [issuer], and whether it covers [cert]. Never throws.
+Future<RevocationDiagnostic> _inspectCrl(
+  String id,
+  Uint8List der,
+  String certId,
+  X509Certificate cert,
+  X509Certificate issuer,
+  List<CertificateDiagnostic> certDiags,
+  CryptoProvider crypto, {
+  required bool embedded,
+}) async {
+  try {
+    final CertificateList crl;
+    try {
+      crl = CertificateList.parse(der);
+    } on FormatException catch (e) {
+      return RevocationDiagnostic(
+        id: id,
+        kind: RevocationKind.crl,
+        der: der,
+        certificateId: certId,
+        formatFailure: e.message,
+        embedded: embedded,
+      );
+    }
+    final problems = <CrlScopeProblem>[
+      if (!bytesEqual(crl.issuerDer, cert.issuerDer))
+        CrlScopeProblem.wrongIssuer,
+      if (crl.isDelta) CrlScopeProblem.delta,
+      if (crl.scope.indirect) CrlScopeProblem.indirect,
+      if (crl.scope.onlyUserCerts && cert.basicConstraints?.isCa == true)
+        CrlScopeProblem.onlyUserCerts,
+      if (crl.scope.onlyCaCerts && cert.basicConstraints?.isCa != true)
+        CrlScopeProblem.onlyCaCerts,
+      if (crl.scope.onlyAttributeCerts) CrlScopeProblem.onlyAttributeCerts,
+      if (crl.scope.onlySomeReasons) CrlScopeProblem.onlySomeReasons,
+      if (crl.scope.hasDistributionPoint) CrlScopeProblem.partitioned,
+      if (crl.unknownCriticalExtension != null)
+        CrlScopeProblem.unknownCriticalExtension,
+    ];
+    SignatureCheckStatus? check;
+    String? signerId;
+    if (!problems.contains(CrlScopeProblem.wrongIssuer)) {
+      signerId = certDiags.firstWhere((d) => bytesEqual(d.der, issuer.der)).id;
+      final algorithm = SignatureAlgorithm.fromOid(crl.signatureAlgorithmOid);
+      if (algorithm == null) {
+        check = SignatureCheckStatus.unsupported;
+      } else {
+        try {
+          check =
+              await crypto.verify(
+                algorithm: algorithm,
+                key: issuer.publicKey,
+                message: crl.tbsBytes,
+                signature: crl.signature,
+              )
+              ? SignatureCheckStatus.verified
+              : SignatureCheckStatus.invalid;
+        } on UnsupportedAlgorithmException {
+          check = SignatureCheckStatus.unsupported;
+        }
+      }
+    }
+    final entry = crl.entries[cert.serialNumber];
+    return RevocationDiagnostic(
+      id: id,
+      kind: RevocationKind.crl,
+      der: der,
+      certificateId: certId,
+      thisUpdate: crl.thisUpdate,
+      nextUpdate: crl.nextUpdate,
+      status: entry == null ? OcspCertStatus.good : OcspCertStatus.revoked,
+      revocationTime: entry?.revocationDate,
+      revocationReason: entry?.reason,
+      signatureCheck: check,
+      responderCertificateId: signerId,
+      responderIsIssuer: signerId != null,
+      embedded: embedded,
+      crlScopeProblems: problems,
+    );
+  } on Object catch (e) {
+    // Hostile input must never escape as an exception.
+    return RevocationDiagnostic(
+      id: id,
+      kind: RevocationKind.crl,
+      der: der,
+      certificateId: certId,
+      formatFailure: 'unreadable CRL: $e',
+      embedded: embedded,
+    );
+  }
+}
+
 /// Reads one DER OCSP response about [cert] (issued by [issuer]) and checks
 /// its signature against the responder certificate. Never throws.
 Future<RevocationDiagnostic> _inspectOcsp(
@@ -518,14 +665,16 @@ Future<RevocationDiagnostic> _inspectOcsp(
   X509Certificate issuer,
   List<CertificateDiagnostic> certDiags,
   List<TrustAnchor> trustAnchors,
-  CryptoProvider crypto,
-) async {
+  CryptoProvider crypto, {
+  required bool embedded,
+}) async {
   RevocationDiagnostic unusable(String why) => RevocationDiagnostic(
     id: id,
     kind: RevocationKind.ocsp,
     der: der,
     certificateId: certId,
     formatFailure: why,
+    embedded: embedded,
   );
   try {
     final OcspResponse response;
@@ -623,6 +772,7 @@ Future<RevocationDiagnostic> _inspectOcsp(
       responderCertificateId: responderId,
       responderIsIssuer: isIssuer,
       responderIssuedByIssuer: delegated,
+      embedded: embedded,
     );
   } on Object catch (e) {
     // Hostile input must never escape as an exception.
