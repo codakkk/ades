@@ -22,11 +22,11 @@ enum OcspMethod {
 /// fetches the CRLs (CRL distribution points) a certificate names. It only
 /// carries bytes: the validator decides whether the data is acceptable.
 ///
-/// OCSP is asked first. A CRL is fetched only when OCSP gave nothing (and
-/// [crl] is true), since a usable OCSP response always wins over a CRL and
-/// CRLs can be large. Per kind, locations are tried in order until one
-/// answers. Returns nothing when the certificate names no location; throws
-/// when locations exist and every one of them failed.
+/// OCSP and CRL are both asked, and everything obtained is returned: the
+/// validator and B-LT creation pick (a stale OCSP answer must not hide a
+/// fresh CRL). Per kind, locations are tried in order until one answers.
+/// Returns nothing when the certificate names no location; throws when
+/// locations exist and every one of them failed.
 final class HttpRevocationSource implements RevocationSource {
   /// [client] is used if given, and is not closed by this source. Without
   /// one, a client is made for each call.
@@ -60,7 +60,7 @@ final class HttpRevocationSource implements RevocationSource {
   /// Many responders (and every caching one) do not support nonces.
   final bool useNonce;
 
-  /// Fetch CRLs when OCSP gave nothing.
+  /// Also fetch CRLs, which can be large ([maxCrlBytes]).
   final bool crl;
 
   /// Extra request headers.
@@ -82,13 +82,15 @@ final class HttpRevocationSource implements RevocationSource {
           ? _web(cert.crlUrls.isEmpty ? fallbackCrlUrls : cert.crlUrls)
           : const <Uri>[];
       final failures = <Object>[];
+      final out = <RevocationData>[];
       if (ocsp.isNotEmpty) {
         final nonce = useNonce ? _nonce() : null;
         final body = await buildOcspRequest(cert, request.issuer, nonce: nonce);
         for (final url in ocsp) {
           try {
             final der = await _askOcsp(c, url, body, nonce);
-            return [RevocationData(RevocationKind.ocsp, der)];
+            out.add(RevocationData(RevocationKind.ocsp, der));
+            break;
           } on Exception catch (e) {
             failures.add(e);
           }
@@ -103,11 +105,13 @@ final class HttpRevocationSource implements RevocationSource {
             timeout: timeout,
             maxBytes: maxCrlBytes,
           );
-          return [RevocationData(RevocationKind.crl, _der(der, url))];
+          out.add(RevocationData(RevocationKind.crl, _der(der, url)));
+          break;
         } on Exception catch (e) {
           failures.add(e);
         }
       }
+      if (out.isNotEmpty) return out;
       if (failures.isNotEmpty) throw failures.last;
       return const [];
     } finally {

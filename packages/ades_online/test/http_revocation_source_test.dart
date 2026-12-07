@@ -123,7 +123,10 @@ void main() {
   group('OCSP', () {
     test('POSTs the request to the AIA responder', () async {
       final seen = await serve(byPath);
-      final out = await HttpRevocationSource(client: client).fetch(request());
+      final out = await HttpRevocationSource(
+        client: client,
+        crl: false,
+      ).fetch(request());
       expect(out.single.kind, RevocationKind.ocsp);
       expect(out.single.der, ocspResponse);
       expect(seen.single.method, 'POST');
@@ -140,7 +143,7 @@ void main() {
         got = b;
         r.response.add(ocspResponse);
       });
-      await HttpRevocationSource(client: client).fetch(request());
+      await HttpRevocationSource(client: client, crl: false).fetch(request());
       expect(got, await buildOcspRequest(leaf, issuer));
     });
 
@@ -149,6 +152,7 @@ void main() {
       await HttpRevocationSource(
         client: client,
         ocspMethod: OcspMethod.get,
+        crl: false,
       ).fetch(request());
       final r = seen.single;
       expect(r.method, 'GET');
@@ -182,6 +186,7 @@ void main() {
       final out = await HttpRevocationSource(
         client: client,
         useNonce: true,
+        crl: false,
       ).fetch(request());
       expect(out.single.kind, RevocationKind.ocsp);
     });
@@ -218,6 +223,18 @@ void main() {
   });
 
   group('CRL', () {
+    test(
+      'is fetched too when OCSP answered: every candidate is returned',
+      () async {
+        await serve(byPath);
+        final out = await HttpRevocationSource(client: client).fetch(request());
+        expect(out.map((d) => d.kind), [
+          RevocationKind.ocsp,
+          RevocationKind.crl,
+        ]);
+      },
+    );
+
     test(
       'is fetched from the distribution point when OCSP gives nothing',
       () async {
@@ -417,7 +434,10 @@ void main() {
 
     /// The responder answers by the request it gets: one fixture per
     /// (certificate, issuer) pair, like the in-memory source below.
-    Future<void> responder(Map<String, String> answers) async {
+    Future<void> responder(
+      Map<String, String> answers, {
+      Uint8List? crlBody,
+    }) async {
       final byRequest = <String, Uint8List>{};
       for (final (cert, iss, fixture) in [
         ('leaf-qsign', 'intermediate', answers['leaf']!),
@@ -432,7 +452,9 @@ void main() {
       }
       await serve((r, body) {
         final a = byRequest[base64.encode(body)];
-        if (a == null) {
+        if (r.method == 'GET' && crlBody != null) {
+          r.response.add(crlBody);
+        } else if (a == null) {
           r.response.statusCode = 404;
         } else {
           r.response.add(a);
@@ -491,12 +513,7 @@ void main() {
       },
     );
 
-    test('B-LT creation over HTTP validates offline', () async {
-      await responder({
-        'leaf': 'good-late',
-        'intermediate': 'intermediate-good-past',
-        'tsa': 'tsa-good-late',
-      });
+    Future<void> bltOverHttp() async {
       final p7m = await Cades.sign(
         document: _file('content/hello.txt'),
         credential: SoftSigningCredential.fromPkcs12(
@@ -509,8 +526,8 @@ void main() {
         timestampNonce: BigInt.parse('1311768467463790320'),
         revocationSource: HttpRevocationSource(
           client: client,
-          crl: false,
           fallbackOcspUrls: [Uri.parse('http://ocsp.example.test/')],
+          fallbackCrlUrls: [Uri.parse('http://crl.example.test/a.crl')],
         ),
         pool: [_cert('intermediate'), _cert('root')],
       );
@@ -521,7 +538,25 @@ void main() {
       final s = r.simple.signatures.single;
       expect(s.indication, Indication.totalPassed);
       expect(s.level, SignatureLevel.lt);
-    });
+    }
+
+    for (final (name, ocsp, crlBody) in [
+      ('from OCSP', 'good-late', null),
+      (
+        'from a CRL when the OCSP answer is stale',
+        'good',
+        _file('sources/rsa2048-crl-qsign-good-late.crl'),
+      ),
+    ]) {
+      test('B-LT creation over HTTP $name validates offline', () async {
+        await responder({
+          'leaf': ocsp,
+          'intermediate': 'intermediate-good-past',
+          'tsa': 'tsa-good-late',
+        }, crlBody: crlBody);
+        await bltOverHttp();
+      });
+    }
   });
 }
 
