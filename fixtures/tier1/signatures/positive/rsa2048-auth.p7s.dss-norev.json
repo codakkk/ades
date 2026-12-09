@@ -8,6 +8,9 @@
       "indication": "TOTAL-PASSED",
       "subIndication": null,
       "signingTime": "2026-11-09T10:20:34Z",
+      "bestSignatureTime": "2026-11-10T00:00:00Z",
+      "level": "B-B",
+      "timestamps": [],
       "scope": [{"kind": "FULL", "name": "hello.txt"}],
       "blocks": {
         "FC": {"indication": "PASSED", "subIndication": null, "constraints": [{"name": "BBB_FC_IEFF", "status": "OK"}, {"name": "BBB_FC_ISD", "status": "OK"}, {"name": "BBB_FC_ISRIA", "status": "OK"}]},

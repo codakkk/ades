@@ -8,7 +8,13 @@ import 'package:ades/ades.dart';
 
 /// Outcome of running one input through every public validation entry point.
 class FuzzFinding {
-  FuzzFinding(this.kind, this.message);
+  FuzzFinding(this.kind, this.message, {this.target = 'signature', this.input});
+
+  /// What the bytes in [input] are: `signature` (the default), `token`
+  /// (a signature with a mutated embedded timestamp token), `ocsp` or `crl`
+  /// (a mutated response served through a revocation source).
+  final String target;
+  final Uint8List? input;
 
   /// `crash` (an exception escaped), `slow` (over the time budget), or
   /// `memory` (over the memory budget; set by the tool).
@@ -203,5 +209,168 @@ Uint8List _mutateOnce(Random r, Uint8List b, List<Uint8List> others) {
       b[a] = b[c];
       b[c] = t;
       return b;
+  }
+}
+
+// ---- Time and revocation targets (ticket 17) ----
+
+/// Serves [data] for every certificate asked about.
+class FuzzRevocationSource implements RevocationSource {
+  FuzzRevocationSource(this.data);
+  final List<RevocationData> data;
+  @override
+  Future<List<RevocationData>> fetch(RevocationRequest request) async => data;
+}
+
+/// Replaces `doc[at, at+oldLen)` with [repl] and fixes the length of every
+/// enclosing definite-length element, so a mutated sub-structure (a
+/// timestamp token) still sits inside a well-formed signature.
+Uint8List replaceDer(Uint8List doc, int at, int oldLen, Uint8List repl) {
+  // Enclosing elements, outermost first: (header start, header length, value length).
+  final chain = <(int, int, int)>[];
+  var p = 0, end = doc.length;
+  while (p + 2 <= end) {
+    final l = doc[p + 1];
+    var hl = 2, len = l;
+    if (l >= 0x80) {
+      final n = l & 0x7f;
+      if (n == 0 || n > 4 || p + 2 + n > end) break;
+      len = 0;
+      for (var i = 0; i < n; i++) {
+        len = (len << 8) | doc[p + 2 + i];
+      }
+      hl = 2 + n;
+    }
+    if (p + hl + len > end) break;
+    if (at < p + hl || at + oldLen > p + hl + len || p == at) break;
+    chain.add((p, hl, len));
+    p += hl;
+    end = p + len;
+  }
+  var out = Uint8List.fromList([
+    ...doc.sublist(0, at),
+    ...repl,
+    ...doc.sublist(at + oldLen),
+  ]);
+  var delta = repl.length - oldLen;
+  for (final (start, hl, len) in chain.reversed) {
+    final nl = len + delta;
+    final nb = (nl.bitLength + 7) ~/ 8;
+    final lenBytes = nl < 0x80
+        ? [nl]
+        : [0x80 | nb, for (var s = nb - 1; s >= 0; s--) (nl >> (8 * s)) & 0xff];
+    out = Uint8List.fromList([
+      ...out.sublist(0, start + 1),
+      ...lenBytes,
+      ...out.sublist(start + hl),
+    ]);
+    delta += lenBytes.length + 1 - hl;
+  }
+  return out;
+}
+
+/// Index of [needle] in [hay], or -1.
+int indexOfBytes(Uint8List hay, Uint8List needle) {
+  outer:
+  for (var i = 0; i + needle.length <= hay.length; i++) {
+    for (var j = 0; j < needle.length; j++) {
+      if (hay[i + j] != needle[j]) continue outer;
+    }
+    return i;
+  }
+  return -1;
+}
+
+int _be(Uint8List b, int at, int n) {
+  var v = 0;
+  for (var i = 0; i < n; i++) {
+    v = (v << 8) | b[at + i];
+  }
+  return v;
+}
+
+/// The token (second element) of a DER `TimeStampResp`.
+Uint8List timestampTokenOf(Uint8List tsr) {
+  final p = tsr[1] < 0x80 ? 2 : 2 + (tsr[1] & 0x7f); // after the outer header
+  final l = tsr[p + 1];
+  final status = l < 0x80 ? 2 + l : 2 + (l & 0x7f) + _be(tsr, p + 2, l & 0x7f);
+  return Uint8List.sublistView(tsr, p + status);
+}
+
+/// Seeds for [checkTimeAndRevocation]. [signature] embeds [token].
+class TimeRevocationSeeds {
+  TimeRevocationSeeds({
+    required this.signature,
+    required this.token,
+    required this.ocsp,
+    required this.crls,
+  });
+  final Uint8List signature, token;
+  final List<Uint8List> ocsp, crls;
+}
+
+/// One random round against the timestamp, OCSP and CRL parsers: mutates the
+/// embedded timestamp token (spliced back into [seeds].signature), or feeds
+/// a mutated OCSP response or CRL through a revocation source, and runs the
+/// result through every public validation entry point.
+Future<FuzzFinding?> checkTimeAndRevocation(
+  Random r,
+  TimeRevocationSeeds seeds,
+  Validator Function(RevocationSource? source) validatorFor, {
+  Duration timeBudget = const Duration(seconds: 5),
+}) async {
+  if (r.nextInt(3) == 0) {
+    final at = indexOfBytes(seeds.signature, seeds.token);
+    final token = mutate(r, seeds.token, [seeds.token]);
+    final input = at < 0
+        ? seeds.signature
+        : replaceDer(seeds.signature, at, seeds.token.length, token);
+    return _tag(
+      await checkInput(
+        validatorFor(null),
+        input,
+        chunkSize: 1 + r.nextInt(64),
+        timeBudget: timeBudget,
+      ),
+      'token',
+      input,
+    );
+  }
+  final ocsp = r.nextBool();
+  final pool = ocsp ? seeds.ocsp : seeds.crls;
+  final der = mutate(r, pool[r.nextInt(pool.length)], pool);
+  final kind = ocsp ? RevocationKind.ocsp : RevocationKind.crl;
+  return _tag(
+    await checkInput(
+      validatorFor(FuzzRevocationSource([RevocationData(kind, der)])),
+      seeds.signature,
+      chunkSize: 1 + r.nextInt(64),
+      timeBudget: timeBudget,
+    ),
+    ocsp ? 'ocsp' : 'crl',
+    der,
+  );
+}
+
+FuzzFinding? _tag(FuzzFinding? f, String target, Uint8List input) => f == null
+    ? null
+    : FuzzFinding(f.kind, f.message, target: target, input: input);
+
+/// Replays a saved finding of the given [target] (see [FuzzFinding.target]).
+Future<FuzzFinding?> replayTarget(
+  String target,
+  Uint8List bytes,
+  TimeRevocationSeeds seeds,
+  Validator Function(RevocationSource? source) validatorFor,
+) {
+  switch (target) {
+    case 'ocsp' || 'crl':
+      final kind = target == 'ocsp' ? RevocationKind.ocsp : RevocationKind.crl;
+      return checkInput(
+        validatorFor(FuzzRevocationSource([RevocationData(kind, bytes)])),
+        seeds.signature,
+      );
+    default:
+      return checkInput(validatorFor(null), bytes);
   }
 }

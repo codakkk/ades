@@ -15,6 +15,9 @@ abstract final class CmsOids {
   static const signingTime = '1.2.840.113549.1.9.5';
   static const signingCertificate = '1.2.840.113549.1.9.16.2.12';
   static const signingCertificateV2 = '1.2.840.113549.1.9.16.2.47';
+
+  /// id-aa-ets-revocationValues (an unsigned attribute).
+  static const revocationValues = '1.2.840.113549.1.9.16.2.24';
 }
 
 /// How a signer identifies its certificate (RFC 5652 5.3).
@@ -60,6 +63,7 @@ final class CmsSignerInfo {
     required this.signedAttributes,
     required this.signatureAlgorithmOid,
     required this.signature,
+    this.unsignedAttributes = const {},
   });
 
   final SignerIdentifier identifier;
@@ -67,6 +71,11 @@ final class CmsSignerInfo {
   final CmsSignedAttributes? signedAttributes;
   final String signatureAlgorithmOid;
   final Uint8List signature;
+
+  /// Unsigned attribute values by OID (for example signature timestamps). Not
+  /// covered by the signature, so never trusted on their own; a malformed
+  /// attribute is skipped.
+  final Map<String, List<Asn1Element>> unsignedAttributes;
 }
 
 /// A parsed CMS SignedData (RFC 5652 5).
@@ -84,9 +93,13 @@ final class CmsSignedData {
     required this.content,
     required this.certificates,
     required this.signerInfos,
+    this.revocationInfo = const [],
     this.contentLength,
     this.contentDigests = const {},
     this.deviations = const [],
+    this.head = const [],
+    this.rest = const [],
+    this.contentOffset,
   });
 
   /// Parses a ContentInfo holding SignedData. Throws [StructureException] or
@@ -125,6 +138,7 @@ final class CmsSignedData {
       content: content,
       contentLength: content?.length,
       contentDigests: const {},
+      head: sd.sublist(0, 2),
       rest: sd.sublist(3),
       deviations: dev,
     );
@@ -154,6 +168,8 @@ final class CmsSignedData {
     required Map<DigestAlgorithm, Uint8List> contentDigests,
     required List<Asn1Element> rest,
     required BerDeviations deviations,
+    List<Asn1Element> head = const [],
+    int? contentOffset,
   }) {
     var i = 0;
     final certs = <Uint8List>[];
@@ -165,7 +181,11 @@ final class CmsSignedData {
       }
       i++;
     }
-    if (i < rest.length && rest[i].isContext(1)) i++; // CRLs: not used here
+    var revocationInfo = const <Asn1Element>[];
+    if (i < rest.length && rest[i].isContext(1)) {
+      revocationInfo = rest[i].childrenOf('crls');
+      i++;
+    }
     if (i != rest.length - 1) {
       throw const StructureException('SignedData has unexpected elements');
     }
@@ -179,7 +199,11 @@ final class CmsSignedData {
       contentDigests: Map.unmodifiable(contentDigests),
       certificates: List.unmodifiable(certs),
       signerInfos: List.unmodifiable(signerInfos),
+      revocationInfo: List.unmodifiable(revocationInfo),
       deviations: deviations.items,
+      head: head,
+      rest: List.unmodifiable(rest),
+      contentOffset: contentOffset,
     );
   }
 
@@ -213,8 +237,23 @@ final class CmsSignedData {
   final List<Uint8List> certificates;
   final List<CmsSignerInfo> signerInfos;
 
+  /// The elements of the `crls` field (RevocationInfoChoices): a
+  /// `CertificateList`, or `[1]` holding an `OtherRevocationInfoFormat`.
+  final List<Asn1Element> revocationInfo;
+
   /// Non-DER forms found outside the signed attributes (warnings).
   final List<BerDeviation> deviations;
+
+  /// The original `version` and `digestAlgorithms` elements, and the
+  /// elements after the EncapsulatedContentInfo (certificates, crls,
+  /// signerInfos), exactly as read. Signature extension rebuilds the
+  /// SignedData from them without touching what the signers signed.
+  final List<Asn1Element> head;
+  final List<Asn1Element> rest;
+
+  /// Position of the first content octet in a streamed input, when the
+  /// content is one primitive OCTET STRING; null otherwise.
+  final int? contentOffset;
 }
 
 CmsSignerInfo _parseSignerInfo(Asn1Element e) {
@@ -232,7 +271,20 @@ CmsSignerInfo _parseSignerInfo(Asn1Element e) {
   if (f.length < i + 2) throw const StructureException('SignerInfo too short');
   final sigAlg = _algorithmOid(f[i++], 'signatureAlgorithm');
   final sig = octetStringBytes(f[i++]);
-  if (i < f.length && f[i].isContext(1)) i++; // unsignedAttrs: not used
+  final unsigned = <String, List<Asn1Element>>{};
+  if (i < f.length && f[i].isContext(1)) {
+    for (final a in f[i].childrenOf('unsignedAttrs')) {
+      try {
+        final p = a.sequenceOf('Attribute');
+        if (p.length == 2) {
+          unsigned.putIfAbsent(p[0].asOid, () => []).addAll(p[1].setOf('v'));
+        }
+      } on Object {
+        // skipped: an unreadable unsigned attribute proves nothing
+      }
+    }
+    i++;
+  }
   if (i != f.length) {
     throw const StructureException('SignerInfo has unexpected elements');
   }
@@ -242,6 +294,7 @@ CmsSignerInfo _parseSignerInfo(Asn1Element e) {
     signedAttributes: attrs,
     signatureAlgorithmOid: sigAlg,
     signature: sig,
+    unsignedAttributes: unsigned,
   );
 }
 

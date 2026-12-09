@@ -49,6 +49,9 @@ jobs:
       - name: ades_soft (VM, includes OpenSSL 3 cross-check)
         working-directory: packages/ades_soft
         run: dart test -p vm
+      - name: ades_online (VM and Chrome, local TSA over a hybrid server)
+        working-directory: packages/ades_online
+        run: dart test -p vm,chrome
       - name: dart2js (Chrome)
         working-directory: packages/ades
         run: dart test -p chrome

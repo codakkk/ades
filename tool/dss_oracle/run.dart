@@ -65,9 +65,11 @@ Future<void> main(List<String> args) async {
           c['signature'],
           c['content'] ?? '-',
           c['anchor'],
-          time,
+          c['validationTime'] ?? time,
           '-',
           c['policy'] ?? 'default',
+          ((c['ocsp'] as List?)?.join(',')) ?? '-',
+          ((c['crl'] as List?)?.join(',')) ?? '-',
         ].join('\t'),
       );
     }

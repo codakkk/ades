@@ -79,4 +79,36 @@ for f in rsa2048-qsign-indef rsa2048-qsign-indef-chunked; do
 done
 if "$OPENSSL" asn1parse -inform DER -in "$B/rsa2048-qsign-indef-chunked.p7m" | grep -c 'prim: OCTET STRING' | grep -qv '^1$'; then ok "BER chunked content has several segments"; else bad "BER chunked content is a single segment"; fi
 
+# Sources (ticket 06): TSA, OCSP responder, CRLs.
+P="$F/pki/rsa2048"; S="$F/sources"
+tsa=$("$OPENSSL" x509 -in "$P/tsa.pem" -noout -text)
+if grep -q 'Time Stamping' <<<"$tsa" && grep -q 'critical' <<<"$("$OPENSSL" x509 -in "$P/tsa.pem" -noout -ext extendedKeyUsage)"; then ok "TSA has critical EKU timeStamping"; else bad "TSA EKU"; fi
+if "$OPENSSL" ts -verify -queryfile "$S/rsa2048-hello.tsq" -in "$S/rsa2048-hello.tsr" -CAfile "$R" -untrusted "$P/intermediate.pem" >/dev/null 2>&1; then ok "timestamp response verifies"; else bad "timestamp response does not verify"; fi
+if grep -q 'OCSP Signing' <<<"$("$OPENSSL" x509 -in "$P/ocsp-responder.pem" -noout -text)"; then ok "OCSP responder has EKU OCSPSigning"; else bad "OCSP responder EKU"; fi
+if "$OPENSSL" x509 -in "$P/ocsp-responder.pem" -noout -text | grep -q 'OCSP No Check'; then ok "OCSP responder has ocsp-nocheck"; else bad "OCSP responder lacks ocsp-nocheck"; fi
+# CRLs: signature by the issuer, contents.
+for c in good revoked stale; do
+  if "$OPENSSL" crl -inform DER -in "$S/rsa2048-crl-$c.crl" -CAfile "$P/intermediate.pem" -noout >/dev/null 2>&1; then ok "crl $c verifies against intermediate"; else bad "crl $c signature"; fi
+done
+if "$OPENSSL" crl -inform DER -in "$S/rsa2048-crl-wrong-issuer.crl" -CAfile "$P/intermediate.pem" -noout >/dev/null 2>&1; then bad "wrong-issuer crl verifies"; else ok "crl wrong-issuer does not verify against intermediate"; fi
+revtxt=$("$OPENSSL" crl -inform DER -in "$S/rsa2048-crl-revoked.crl" -noout -text)
+if grep -q 'Serial Number: 03FC' <<<"$revtxt" && grep -q 'Jun  1 12:00:00 2024 GMT' <<<"$revtxt" && grep -q 'Key Compromise' <<<"$revtxt"; then ok "crl revoked lists leaf-revoked with date and reason"; else bad "crl revoked contents"; fi
+if grep -q 'Serial Number' <<<"$("$OPENSSL" crl -inform DER -in "$S/rsa2048-crl-good.crl" -noout -text)"; then bad "crl good is not empty"; else ok "crl good lists nothing"; fi
+if grep -q 'Next Update: Jan  2 00:00:00 2024' <<<"$("$OPENSSL" crl -inform DER -in "$S/rsa2048-crl-stale.crl" -noout -text)"; then ok "crl stale nextUpdate in 2024"; else bad "crl stale dates"; fi
+# OCSP: verify with the delegated responder (signature + chain), check statuses.
+ocsp_check() { # <name> <want-status-regex> <expect pass|fail>
+  local out rc
+  out=$("$OPENSSL" ocsp -respin "$S/rsa2048-ocsp-$1.der" -issuer "$P/intermediate.pem" -cert "$P/${4:-leaf-qsign}.pem" -CAfile "$R" -VAfile "$P/ocsp-responder.pem" -resp_text 2>&1); rc=$?
+  if [ "$3" = pass ]; then
+    if [ $rc -eq 0 ] && grep -qE "Cert Status: $2" <<<"$out"; then ok "ocsp $1"; else bad "ocsp $1: $out"; fi
+  else
+    if [ $rc -ne 0 ]; then ok "ocsp $1 rejected"; else bad "ocsp $1 should be rejected"; fi
+  fi
+}
+ocsp_check good good pass
+ocsp_check revoked revoked pass leaf-revoked
+ocsp_check stale good pass
+ocsp_check wrong-responder good fail
+if grep -q 'Revocation Reason: keyCompromise' <<<"$("$OPENSSL" ocsp -respin "$S/rsa2048-ocsp-revoked.der" -resp_text -noverify 2>&1)"; then ok "ocsp revoked has reason"; else bad "ocsp revoked reason"; fi
+
 if [ $fails -eq 0 ]; then echo "ALL OK"; else echo "$fails failure(s)"; exit 1; fi

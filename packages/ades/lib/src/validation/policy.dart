@@ -41,6 +41,36 @@ final class PolicyFormatException implements FormatException {
       : 'PolicyFormatException: "$key": $message';
 }
 
+Duration _seconds(Object? json) {
+  if (json is! int || json < 0) {
+    throw const FormatException('must be a whole number of seconds, 0 or more');
+  }
+  return Duration(seconds: json);
+}
+
+/// A [Duration] as whole seconds in JSON.
+final class SecondsConverter implements JsonConverter<Duration, Object?> {
+  const SecondsConverter();
+
+  @override
+  Duration fromJson(Object? json) => _seconds(json);
+
+  @override
+  Object? toJson(Duration object) => object.inSeconds;
+}
+
+/// A nullable [Duration] as whole seconds, or null.
+final class NullableSecondsConverter
+    implements JsonConverter<Duration?, Object?> {
+  const NullableSecondsConverter();
+
+  @override
+  Duration? fromJson(Object? json) => json == null ? null : _seconds(json);
+
+  @override
+  Object? toJson(Duration? object) => object?.inSeconds;
+}
+
 /// The validation policy: one [ConstraintLevel] per constraint (ADR-0007).
 ///
 /// The default-constructed policy equals DSS's default policy
@@ -68,6 +98,14 @@ final class ValidationPolicy {
     this.caCertificateKeyUsage = ConstraintLevel.fail,
     this.cryptographic = ConstraintLevel.fail,
     this.algorithmExpiration = ConstraintLevel.fail,
+    this.notRevoked = ConstraintLevel.fail,
+    this.revocationIssuerNotExpired = ConstraintLevel.fail,
+    this.revocationTimeAgainstBestSignatureTime = ConstraintLevel.fail,
+    this.bestSignatureTimeBeforeExpiration = ConstraintLevel.fail,
+    this.timestampDelay = ConstraintLevel.ignore,
+    this.maxTimestampDelay = Duration.zero,
+    this.maxFreshness,
+    this.clockSkew = Duration.zero,
   });
 
   /// Reads a policy from decoded JSON. Throws [PolicyFormatException].
@@ -190,4 +228,56 @@ final class ValidationPolicy {
   /// (2026-02-01) is only a warning, whatever this level says.
   @JsonKey(defaultValue: ConstraintLevel.fail)
   final ConstraintLevel algorithmExpiration;
+
+  /// .../SigningCertificate/NotRevoked (and each CACertificate/NotRevoked):
+  /// the chosen revocation data does not say the certificate was revoked at
+  /// the time being judged (XCV).
+  @JsonKey(defaultValue: ConstraintLevel.fail)
+  final ConstraintLevel notRevoked;
+
+  /// .../SigningCertificate/RevocationIssuerNotExpired: the certificate of an
+  /// OCSP responder was valid when it signed the response (XCV). DSS applies
+  /// it to the CRL or OCSP issuer; here only OCSP responders are checked.
+  @JsonKey(defaultValue: ConstraintLevel.fail)
+  final ConstraintLevel revocationIssuerNotExpired;
+
+  /// Timestamp/RevocationTimeAgainstBestSignatureTime: in the past process
+  /// (certificates judged at the best-signature-time), the signing
+  /// certificate was not revoked before that time. It replaces [notRevoked]
+  /// for that judgement.
+  @JsonKey(defaultValue: ConstraintLevel.fail)
+  final ConstraintLevel revocationTimeAgainstBestSignatureTime;
+
+  /// Timestamp/BestSignatureTimeBeforeExpirationDateOfSigningCertificate: in
+  /// the past process the best-signature-time is before the signing
+  /// certificate expires. It replaces [signingCertificateNotExpired]'s
+  /// expiry check for that judgement.
+  @JsonKey(defaultValue: ConstraintLevel.fail)
+  final ConstraintLevel bestSignatureTimeBeforeExpiration;
+
+  /// Timestamp/TimestampDelay: the best-signature-time is at most
+  /// [maxTimestampDelay] after the claimed signing time (SAV,
+  /// SIG_CONSTRAINTS_FAILURE). DSS default: IGNORE.
+  @JsonKey(defaultValue: ConstraintLevel.ignore)
+  final ConstraintLevel timestampDelay;
+
+  /// The value of Timestamp/TimestampDelay (DSS `Unit`/`Value`, here whole
+  /// seconds). Only used when [timestampDelay] is not ignore.
+  @SecondsConverter()
+  final Duration maxTimestampDelay;
+
+  /// The oldest revocation data accepted, measured from the validation time
+  /// to the data's `thisUpdate`; null (the default) sets no such limit. DSS:
+  /// `RevocationFreshness` with `Level="IGNORE"` by default; a `FAIL` level
+  /// with a `Unit`/`Value` is a value here. Data that is too old makes the
+  /// certificate INDETERMINATE / TRY_LATER, as in DSS. When null, data is
+  /// only judged against the best-signature-time (issued after it).
+  @NullableSecondsConverter()
+  final Duration? maxFreshness;
+
+  /// Tolerance applied to every freshness comparison, for clocks that differ
+  /// a little (responder, timestamp authority, validator). DSS has no such
+  /// setting: the default is zero, no tolerance.
+  @SecondsConverter()
+  final Duration clockSkew;
 }

@@ -10,6 +10,11 @@ const _rsaEncryptionOid = '1.2.840.113549.1.1.1';
 const _subjectKeyIdentifierOid = '2.5.29.14';
 const _keyUsageOid = '2.5.29.15';
 const _basicConstraintsOid = '2.5.29.19';
+const _extendedKeyUsageOid = '2.5.29.37';
+const _crlDistributionPointsOid = '2.5.29.31';
+const _authorityInfoAccessOid = '1.3.6.1.5.5.7.1.1';
+const _accessOcsp = '1.3.6.1.5.5.7.48.1';
+const _accessCaIssuers = '1.3.6.1.5.5.7.48.2';
 
 /// Bits of the keyUsage extension (RFC 5280 4.2.1.3), in bit order.
 enum KeyUsageFlag {
@@ -65,10 +70,12 @@ final class X509Certificate {
     required this.notBefore,
     required this.notAfter,
     required this.publicKey,
+    required this.publicKeyBytes,
     required this.extensions,
     required this.signatureValue,
     required this.keyUsage,
     required this.basicConstraints,
+    required this.extendedKeyUsage,
   });
 
   /// Parses a DER certificate. Throws [FormatException] when [der] is not a
@@ -131,10 +138,12 @@ final class X509Certificate {
       notBefore: parseAsn1Time(validity[0], 'notBefore'),
       notAfter: parseAsn1Time(validity[1], 'notAfter'),
       publicKey: _parsePublicKey(spki),
+      publicKeyBytes: spki[1].asBitString.bytes,
       extensions: List.unmodifiable(extensions),
       signatureValue: top[2].asBitString.bytes,
       keyUsage: _parseKeyUsage(extensions),
       basicConstraints: _parseBasicConstraints(extensions),
+      extendedKeyUsage: _parseExtendedKeyUsage(extensions),
     );
   }
 
@@ -158,6 +167,10 @@ final class X509Certificate {
   final DateTime notBefore;
   final DateTime notAfter;
   final PublicKey publicKey;
+
+  /// The subjectPublicKey BIT STRING content (what the key hash of an OCSP
+  /// responder identifier and of a CertID is computed over).
+  final Uint8List publicKeyBytes;
   final List<X509Extension> extensions;
   final Uint8List signatureValue;
 
@@ -166,6 +179,67 @@ final class X509Certificate {
 
   /// Null when the extension is absent.
   final BasicConstraints? basicConstraints;
+
+  /// OIDs of the extendedKeyUsage extension (RFC 5280 4.2.1.12); null when
+  /// the extension is absent.
+  final List<String>? extendedKeyUsage;
+
+  /// OCSP responder URIs of the authorityInfoAccess extension (RFC 5280
+  /// 4.2.2.1). Empty when absent or unreadable; any URI scheme is listed.
+  List<Uri> get ocspUrls => _accessUrls(_accessOcsp);
+
+  /// caIssuers URIs of the authorityInfoAccess extension: where the issuer
+  /// certificate can be fetched.
+  List<Uri> get caIssuersUrls => _accessUrls(_accessCaIssuers);
+
+  /// URIs of the cRLDistributionPoints extension (RFC 5280 4.2.1.13), from
+  /// distribution points that name a fullName.
+  List<Uri> get crlUrls => _guarded(() {
+    final out = <Uri>[];
+    for (final dp in _extensionRoot(_crlDistributionPointsOid)) {
+      for (final f in dp.sequenceOf('DistributionPoint')) {
+        // distributionPoint [0] -> fullName [0] GeneralNames
+        if (!f.isContext(0)) continue;
+        for (final n in f.childrenOf('distributionPoint')) {
+          if (n.isContext(0)) out.addAll(_uris(n.childrenOf('fullName')));
+        }
+      }
+    }
+    return out;
+  });
+
+  List<Uri> _accessUrls(String method) => _guarded(() {
+    final out = <Uri>[];
+    for (final ad in _extensionRoot(_authorityInfoAccessOid)) {
+      final p = ad.sequenceOf('AccessDescription');
+      if (p.length == 2 && p[0].asOid == method) out.addAll(_uris([p[1]]));
+    }
+    return out;
+  });
+
+  List<Asn1Element> _extensionRoot(String oid) {
+    final e = _find(extensions, oid);
+    return e == null ? const [] : decodeDer(e.value).sequenceOf(oid);
+  }
+
+  static List<Uri> _guarded(List<Uri> Function() read) {
+    try {
+      return List.unmodifiable(read());
+    } on StructureException {
+      return const [];
+    } on Asn1Exception {
+      return const [];
+    }
+  }
+
+  /// The uniformResourceIdentifier [6] GeneralNames among [names].
+  static Iterable<Uri> _uris(List<Asn1Element> names) sync* {
+    for (final n in names) {
+      if (!n.isContext(6)) continue;
+      final u = Uri.tryParse(ascii.decode(n.contentBytes, allowInvalid: true));
+      if (u != null && u.hasScheme) yield u;
+    }
+  }
 
   /// The subjectKeyIdentifier extension value, if present.
   Uint8List? get subjectKeyIdentifier {
@@ -230,6 +304,14 @@ BasicConstraints? _parseBasicConstraints(List<X509Extension> exts) {
     throw const StructureException('BasicConstraints has extra elements');
   }
   return BasicConstraints(isCa: isCa, pathLenConstraint: pathLen);
+}
+
+List<String>? _parseExtendedKeyUsage(List<X509Extension> exts) {
+  final e = _find(exts, _extendedKeyUsageOid);
+  if (e == null) return null;
+  return List.unmodifiable([
+    for (final p in decodeDer(e.value).sequenceOf('ExtKeyUsageSyntax')) p.asOid,
+  ]);
 }
 
 List<X509Extension> _parseExtensions(Asn1Element wrapper) {

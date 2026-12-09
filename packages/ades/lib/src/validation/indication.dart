@@ -108,6 +108,13 @@ enum MessageCode {
   signerIsTrustAnchor,
   noCertificateChain,
   revocationNotChecked,
+  revocationNotAcceptable,
+  revocationNotFresh,
+  revocationIssuerExpired,
+  certificateRevoked,
+  timestampDelayExceeded,
+  revocationDataUsed,
+  revocationDataRejected,
   issuerSerialMismatch,
   certDigestMissing,
   signingTimeMissing,
@@ -122,6 +129,8 @@ enum MessageCode {
   cryptographyNotAcceptable,
   cryptographyExpired,
   noTrustedChainForCryptography,
+  timestampImprintMismatch,
+  tsaMissingTimeStampingUsage,
 }
 
 /// How a [ValidationMessage] relates to the outcome, set by the constraint

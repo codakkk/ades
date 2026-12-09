@@ -67,4 +67,21 @@ const dssDefaultLevels = <String, (String, String)>{
   ),
   'cryptographic': ('Cryptographic', 'fail'),
   'algorithmExpiration': ('Cryptographic/AlgoExpirationDate', 'fail'),
+  'notRevoked': (
+    'SignatureConstraints/BasicSignatureConstraints/SigningCertificate/NotRevoked',
+    'fail',
+  ),
+  'revocationIssuerNotExpired': (
+    'SignatureConstraints/BasicSignatureConstraints/SigningCertificate/RevocationIssuerNotExpired',
+    'fail',
+  ),
+  'revocationTimeAgainstBestSignatureTime': (
+    'Timestamp/RevocationTimeAgainstBestSignatureTime',
+    'fail',
+  ),
+  'bestSignatureTimeBeforeExpiration': (
+    'Timestamp/BestSignatureTimeBeforeExpirationDateOfSigningCertificate',
+    'fail',
+  ),
+  'timestampDelay': ('Timestamp/TimestampDelay', 'ignore'),
 };

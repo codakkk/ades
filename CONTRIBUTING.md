@@ -21,6 +21,7 @@ dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test test
 (cd packages/ades && dart test)
+(cd packages/ades_online && dart test -p vm)
 ```
 
 Keep each PR focused on one change and add tests for new behaviour. In the PR description, say what you verified and how.

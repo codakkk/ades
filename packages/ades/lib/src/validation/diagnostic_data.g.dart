@@ -58,6 +58,10 @@ CertificateDiagnostic _$CertificateDiagnosticFromJson(
   basicConstraints: const BasicConstraintsConverter().fromJson(
     json['basicConstraints'] as Map<String, dynamic>?,
   ),
+  extendedKeyUsage: (json['extendedKeyUsage'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  ocspNoCheck: json['ocspNoCheck'] as bool? ?? false,
   signatureAlgorithmOid: json['signatureAlgorithmOid'] as String,
   publicKeyAlgorithm: $enumDecode(
     _$PublicKeyAlgorithmEnumMap,
@@ -81,6 +85,8 @@ Map<String, dynamic> _$CertificateDiagnosticToJson(
   'basicConstraints': const BasicConstraintsConverter().toJson(
     instance.basicConstraints,
   ),
+  'extendedKeyUsage': instance.extendedKeyUsage,
+  'ocspNoCheck': instance.ocspNoCheck,
   'signatureAlgorithmOid': instance.signatureAlgorithmOid,
   'publicKeyAlgorithm':
       _$PublicKeyAlgorithmEnumMap[instance.publicKeyAlgorithm]!,
@@ -112,6 +118,148 @@ Map<String, dynamic> _$SigningCertificateReferenceToJson(
   'hashAlgorithm': _$DigestAlgorithmEnumMap[instance.hashAlgorithm],
   'certHash': const BytesConverter().toJson(instance.certHash),
   'issuerSerialMatches': instance.issuerSerialMatches,
+};
+
+TimestampDiagnostic _$TimestampDiagnosticFromJson(Map<String, dynamic> json) =>
+    TimestampDiagnostic(
+      id: json['id'] as String,
+      der: const BytesConverter().fromJson(json['der'] as String),
+      formatFailure: json['formatFailure'] as String?,
+      genTime: json['genTime'] == null
+          ? null
+          : DateTime.parse(json['genTime'] as String),
+      imprintAlgorithmOid: json['imprintAlgorithmOid'] as String?,
+      imprintMatches: json['imprintMatches'] as bool?,
+      digestAlgorithmOid: json['digestAlgorithmOid'] as String?,
+      signatureAlgorithmOid: json['signatureAlgorithmOid'] as String?,
+      signedAttributesDer: json['signedAttributesDer'] as bool? ?? false,
+      messageDigestMatches: json['messageDigestMatches'] as bool?,
+      signatureCheck: $enumDecodeNullable(
+        _$SignatureCheckStatusEnumMap,
+        json['signatureCheck'],
+      ),
+      signingCertificate: json['signingCertificate'] == null
+          ? null
+          : SigningCertificateReference.fromJson(
+              json['signingCertificate'] as Map<String, dynamic>,
+            ),
+      signingCertificateId: json['signingCertificateId'] as String?,
+      signingCertificateReferenceMatches:
+          json['signingCertificateReferenceMatches'] as bool?,
+      certificateChain: (json['certificateChain'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
+    );
+
+Map<String, dynamic> _$TimestampDiagnosticToJson(
+  TimestampDiagnostic instance,
+) => <String, dynamic>{
+  'id': instance.id,
+  'der': const BytesConverter().toJson(instance.der),
+  'formatFailure': instance.formatFailure,
+  'genTime': instance.genTime?.toIso8601String(),
+  'imprintAlgorithmOid': instance.imprintAlgorithmOid,
+  'imprintMatches': instance.imprintMatches,
+  'digestAlgorithmOid': instance.digestAlgorithmOid,
+  'signatureAlgorithmOid': instance.signatureAlgorithmOid,
+  'signedAttributesDer': instance.signedAttributesDer,
+  'messageDigestMatches': instance.messageDigestMatches,
+  'signatureCheck': _$SignatureCheckStatusEnumMap[instance.signatureCheck],
+  'signingCertificate': instance.signingCertificate,
+  'signingCertificateId': instance.signingCertificateId,
+  'signingCertificateReferenceMatches':
+      instance.signingCertificateReferenceMatches,
+  'certificateChain': instance.certificateChain,
+};
+
+const _$SignatureCheckStatusEnumMap = {
+  SignatureCheckStatus.verified: 'verified',
+  SignatureCheckStatus.invalid: 'invalid',
+  SignatureCheckStatus.unsupported: 'unsupported',
+};
+
+RevocationDiagnostic _$RevocationDiagnosticFromJson(
+  Map<String, dynamic> json,
+) => RevocationDiagnostic(
+  id: json['id'] as String,
+  kind: $enumDecode(_$RevocationKindEnumMap, json['kind']),
+  der: const BytesConverter().fromJson(json['der'] as String),
+  certificateId: json['certificateId'] as String,
+  formatFailure: json['formatFailure'] as String?,
+  producedAt: json['producedAt'] == null
+      ? null
+      : DateTime.parse(json['producedAt'] as String),
+  thisUpdate: json['thisUpdate'] == null
+      ? null
+      : DateTime.parse(json['thisUpdate'] as String),
+  nextUpdate: json['nextUpdate'] == null
+      ? null
+      : DateTime.parse(json['nextUpdate'] as String),
+  status: $enumDecodeNullable(_$OcspCertStatusEnumMap, json['status']),
+  revocationTime: json['revocationTime'] == null
+      ? null
+      : DateTime.parse(json['revocationTime'] as String),
+  revocationReason: (json['revocationReason'] as num?)?.toInt(),
+  signatureCheck: $enumDecodeNullable(
+    _$SignatureCheckStatusEnumMap,
+    json['signatureCheck'],
+  ),
+  responderCertificateId: json['responderCertificateId'] as String?,
+  responderIsIssuer: json['responderIsIssuer'] as bool? ?? false,
+  responderIssuedByIssuer: json['responderIssuedByIssuer'] as bool? ?? false,
+  embedded: json['embedded'] as bool? ?? false,
+  crlScopeProblems:
+      (json['crlScopeProblems'] as List<dynamic>?)
+          ?.map((e) => $enumDecode(_$CrlScopeProblemEnumMap, e))
+          .toList() ??
+      const [],
+);
+
+Map<String, dynamic> _$RevocationDiagnosticToJson(
+  RevocationDiagnostic instance,
+) => <String, dynamic>{
+  'id': instance.id,
+  'kind': _$RevocationKindEnumMap[instance.kind]!,
+  'der': const BytesConverter().toJson(instance.der),
+  'certificateId': instance.certificateId,
+  'formatFailure': instance.formatFailure,
+  'producedAt': instance.producedAt?.toIso8601String(),
+  'thisUpdate': instance.thisUpdate?.toIso8601String(),
+  'nextUpdate': instance.nextUpdate?.toIso8601String(),
+  'status': _$OcspCertStatusEnumMap[instance.status],
+  'revocationTime': instance.revocationTime?.toIso8601String(),
+  'revocationReason': instance.revocationReason,
+  'signatureCheck': _$SignatureCheckStatusEnumMap[instance.signatureCheck],
+  'responderCertificateId': instance.responderCertificateId,
+  'responderIsIssuer': instance.responderIsIssuer,
+  'responderIssuedByIssuer': instance.responderIssuedByIssuer,
+  'embedded': instance.embedded,
+  'crlScopeProblems': instance.crlScopeProblems
+      .map((e) => _$CrlScopeProblemEnumMap[e]!)
+      .toList(),
+};
+
+const _$RevocationKindEnumMap = {
+  RevocationKind.ocsp: 'ocsp',
+  RevocationKind.crl: 'crl',
+};
+
+const _$OcspCertStatusEnumMap = {
+  OcspCertStatus.good: 'good',
+  OcspCertStatus.revoked: 'revoked',
+  OcspCertStatus.unknown: 'unknown',
+};
+
+const _$CrlScopeProblemEnumMap = {
+  CrlScopeProblem.wrongIssuer: 'wrongIssuer',
+  CrlScopeProblem.delta: 'delta',
+  CrlScopeProblem.indirect: 'indirect',
+  CrlScopeProblem.onlyUserCerts: 'onlyUserCerts',
+  CrlScopeProblem.onlyCaCerts: 'onlyCaCerts',
+  CrlScopeProblem.onlyAttributeCerts: 'onlyAttributeCerts',
+  CrlScopeProblem.onlySomeReasons: 'onlySomeReasons',
+  CrlScopeProblem.partitioned: 'partitioned',
+  CrlScopeProblem.unknownCriticalExtension: 'unknownCriticalExtension',
 };
 
 SignatureDiagnostic _$SignatureDiagnosticFromJson(Map<String, dynamic> json) =>
@@ -147,6 +295,13 @@ SignatureDiagnostic _$SignatureDiagnosticFromJson(Map<String, dynamic> json) =>
       certificateChain: (json['certificateChain'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList(),
+      timestamps:
+          (json['timestamps'] as List<dynamic>?)
+              ?.map(
+                (e) => TimestampDiagnostic.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          const [],
     );
 
 Map<String, dynamic> _$SignatureDiagnosticToJson(
@@ -170,6 +325,7 @@ Map<String, dynamic> _$SignatureDiagnosticToJson(
   'signatureCheck': _$SignatureCheckStatusEnumMap[instance.signatureCheck],
   'scope': instance.scope,
   'certificateChain': instance.certificateChain,
+  'timestamps': instance.timestamps,
 };
 
 const _$MessageCodeEnumMap = {
@@ -195,6 +351,13 @@ const _$MessageCodeEnumMap = {
   MessageCode.signerIsTrustAnchor: 'signerIsTrustAnchor',
   MessageCode.noCertificateChain: 'noCertificateChain',
   MessageCode.revocationNotChecked: 'revocationNotChecked',
+  MessageCode.revocationNotAcceptable: 'revocationNotAcceptable',
+  MessageCode.revocationNotFresh: 'revocationNotFresh',
+  MessageCode.revocationIssuerExpired: 'revocationIssuerExpired',
+  MessageCode.certificateRevoked: 'certificateRevoked',
+  MessageCode.timestampDelayExceeded: 'timestampDelayExceeded',
+  MessageCode.revocationDataUsed: 'revocationDataUsed',
+  MessageCode.revocationDataRejected: 'revocationDataRejected',
   MessageCode.issuerSerialMismatch: 'issuerSerialMismatch',
   MessageCode.certDigestMissing: 'certDigestMissing',
   MessageCode.signingTimeMissing: 'signingTimeMissing',
@@ -209,31 +372,31 @@ const _$MessageCodeEnumMap = {
   MessageCode.cryptographyNotAcceptable: 'cryptographyNotAcceptable',
   MessageCode.cryptographyExpired: 'cryptographyExpired',
   MessageCode.noTrustedChainForCryptography: 'noTrustedChainForCryptography',
+  MessageCode.timestampImprintMismatch: 'timestampImprintMismatch',
+  MessageCode.tsaMissingTimeStampingUsage: 'tsaMissingTimeStampingUsage',
 };
 
-const _$SignatureCheckStatusEnumMap = {
-  SignatureCheckStatus.verified: 'verified',
-  SignatureCheckStatus.invalid: 'invalid',
-  SignatureCheckStatus.unsupported: 'unsupported',
-};
-
-DiagnosticData _$DiagnosticDataFromJson(Map<String, dynamic> json) =>
-    DiagnosticData(
-      formatFailure: json['formatFailure'] as String?,
-      certificates: (json['certificates'] as List<dynamic>)
-          .map((e) => CertificateDiagnostic.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      signatures: (json['signatures'] as List<dynamic>)
-          .map((e) => SignatureDiagnostic.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      warnings:
-          (json['warnings'] as List<dynamic>?)
-              ?.map(
-                (e) => ValidationWarning.fromJson(e as Map<String, dynamic>),
-              )
-              .toList() ??
-          const [],
-    );
+DiagnosticData _$DiagnosticDataFromJson(
+  Map<String, dynamic> json,
+) => DiagnosticData(
+  formatFailure: json['formatFailure'] as String?,
+  certificates: (json['certificates'] as List<dynamic>)
+      .map((e) => CertificateDiagnostic.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  signatures: (json['signatures'] as List<dynamic>)
+      .map((e) => SignatureDiagnostic.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  warnings:
+      (json['warnings'] as List<dynamic>?)
+          ?.map((e) => ValidationWarning.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+  revocations:
+      (json['revocations'] as List<dynamic>?)
+          ?.map((e) => RevocationDiagnostic.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+);
 
 Map<String, dynamic> _$DiagnosticDataToJson(DiagnosticData instance) =>
     <String, dynamic>{
@@ -241,4 +404,5 @@ Map<String, dynamic> _$DiagnosticDataToJson(DiagnosticData instance) =>
       'certificates': instance.certificates,
       'signatures': instance.signatures,
       'warnings': instance.warnings,
+      'revocations': instance.revocations,
     };

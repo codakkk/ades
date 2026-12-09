@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../crypto/crypto_provider.dart';
 import '../crypto/default_crypto_provider.dart';
+import '../sources/sources.dart';
 import '../x509/certificate.dart';
 import '../x509/trust_anchor.dart';
 import 'collect.dart';
@@ -22,6 +23,10 @@ import 'report.dart';
 /// the caller-supplied [certificatePool] (DER certificates, for example
 /// missing intermediates).
 ///
+/// A [revocationSource] supplies revocation data (OCSP responses) for the
+/// certificates of the paths; without one nothing is fetched and no
+/// revocation data is available. collect is the only stage that calls it.
+///
 /// The constructor throws [FormatException] for a malformed pool entry: that
 /// is a caller bug, not hostile input (which only ever yields a report).
 final class Validator {
@@ -29,13 +34,16 @@ final class Validator {
     List<TrustAnchor> trustAnchors = const [],
     List<Uint8List> certificatePool = const [],
     CryptoProvider crypto = const DefaultCryptoProvider(),
+    RevocationSource? revocationSource,
   }) : _anchors = List.unmodifiable(trustAnchors),
        _pool = List.unmodifiable(_parsePool(certificatePool)),
-       _crypto = crypto;
+       _crypto = crypto,
+       _revocationSource = revocationSource;
 
   final List<TrustAnchor> _anchors;
   final List<X509Certificate> _pool;
   final CryptoProvider _crypto;
+  final RevocationSource? _revocationSource;
 
   /// Parses [signature] (a DER CMS SignedData) and gathers the facts about
   /// every signature in it.
@@ -52,6 +60,7 @@ final class Validator {
     crypto: _crypto,
     trustAnchors: _anchors,
     pool: _pool,
+    revocationSource: _revocationSource,
   );
 
   /// Like [collect] for a stream of bytes. The encapsulated content is hashed
@@ -72,6 +81,7 @@ final class Validator {
     crypto: _crypto,
     trustAnchors: _anchors,
     pool: _pool,
+    revocationSource: _revocationSource,
   );
 
   /// Judges [data] under [policy] (default: DSS's default policy) at

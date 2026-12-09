@@ -110,6 +110,43 @@ types = SEQUENCE:qcTypes
 esign = OID:0.4.0.1862.1.6.1
 EOF
   ;;
+  # Time-stamping authority (ticket 06): id-kp-timeStamping, critical and the only EKU (RFC 3161 2.3).
+  tsa) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = critical,timeStamping
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
+  # Negative (ticket 07): a TSA certificate without id-kp-timeStamping (no EKU at all).
+  tsa-noeku) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,nonRepudiation
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
+  # Delegated OCSP responder (RFC 6960 4.2.2.2): id-kp-OCSPSigning plus id-pkix-ocsp-nocheck.
+  ocsp) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = OCSPSigning
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+1.3.6.1.5.5.7.48.1.5 = ASN1:NULL
+EOF
+  ;;
+  # Delegated OCSP responder WITHOUT id-pkix-ocsp-nocheck (ticket 08): its own revocation
+  # status must be proven.
+  ocsp-checked) cat <<EOF
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = OCSPSigning
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  ;;
   # Negative: certificate that must not sign (encipherment only).
   noku) cat <<EOF
 basicConstraints = critical,CA:FALSE
@@ -174,6 +211,23 @@ issue "$R" leaf-under-leaf "$(person "(issued by a non-CA)")" 1012 $NB $NA qsign
 issue "$R" sub-ca "/C=IT/O=ADES Test Fixtures/CN=ADES Test Sub CA RSA-2048" 1013 $CA_NB $NA subca intermediate
 issue "$R" leaf-under-sub-ca "$(person "(path length violation)")" 1014 $NB $NA qsign-deep sub-ca
 
+# Source scenarios (ticket 06, see generate_sources.sh).
+#  leaf-revoked: qsign profile, revoked in the CRLs and OCSP responses.
+#  tsa, ocsp-responder: delegated by the intermediate.
+for n in leaf-revoked tsa tsa-noeku ocsp-responder ocsp-responder-checked; do mkkey rsa "$R/$n.key"; done
+issue "$R" leaf-revoked "$(person "(revoked)")" 1020 $NB $NA qsign intermediate
+issue "$R" tsa "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048" 1021 $NB $NA tsa intermediate
+issue "$R" tsa-noeku "/C=IT/O=ADES Test Fixtures/CN=ADES Test TSA RSA-2048 (no timeStamping EKU)" 1023 $NB $NA tsa-noeku intermediate
+issue "$R" ocsp-responder "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048" 1022 $NB $NA ocsp intermediate
+issue "$R" ocsp-responder-checked "/C=IT/O=ADES Test Fixtures/CN=ADES Test OCSP Responder RSA-2048 (no nocheck)" 1024 $NB $NA ocsp-checked intermediate
+
+# Past validation (ticket 10): a signing certificate that expires on 2026-12-31, so a signature
+# timestamped on 2026-12-07 is expired at the 2027-06-01 validation time (see generate_past.sh).
+mkkey rsa "$R/leaf-qsign-short.key"
+issue "$R" leaf-qsign-short "$(person "(short validity)")" 1025 $NB 20261231235959Z qsign intermediate
+"$OPENSSL" pkcs12 -export -inkey "$R/leaf-qsign-short.key" -in "$R/leaf-qsign-short.pem" -certfile "$R/intermediate.pem" \
+  -name leaf-qsign-short -passout "pass:$P12_PASSWORD" -out "$R/leaf-qsign-short.p12"
+
 # --- content --------------------------------------------------------------------------
 mkdir -p "$F/content" "$F/signatures/positive" "$F/signatures/negative"
 printf 'ades tier-1 fixture content\n' >"$F/content/hello.txt"
@@ -216,5 +270,10 @@ cat "$R/sub-ca.pem" "$R/intermediate.pem" >"$TMP/chain-subca.pem"
 cms_sign "$N/rsa2048-path-length-exceeded.p7m" enveloping "$R" leaf-under-sub-ca "$TMP/chain-subca.pem"
 
 FIXTURES_DIR="$F" "$here/generate_ber.sh"
+FIXTURES_DIR="$F" "$here/generate_sources.sh"
+FIXTURES_DIR="$F" "$here/generate_ocsp.sh"
+FIXTURES_DIR="$F" "$here/generate_crl.sh"
+FIXTURES_DIR="$F" "$here/generate_past.sh"
+FIXTURES_DIR="$F" "$here/generate_aia.sh"
 
 echo "fixtures written to $F"

@@ -21,6 +21,7 @@ String generate(String root) {
     final keep =
         (rel.startsWith('signatures/') && !rel.endsWith('.json')) ||
         rel.startsWith('content/') ||
+        rel.startsWith('sources/') ||
         (rel.startsWith('pki/') && rel.endsWith('.der'));
     if (keep) files[rel] = e.readAsBytesSync();
   }
